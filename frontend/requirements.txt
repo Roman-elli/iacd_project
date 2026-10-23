@@ -1,0 +1,4 @@
+streamlit>=1.50
+supabase>=2.10
+python-dotenv>=1.0
+pandas>=2.2
