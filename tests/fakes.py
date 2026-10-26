@@ -27,19 +27,30 @@ class FakeQuery:
     table: str
     filters: list = field(default_factory=list)
     payload: dict | list | None = None
+    update_payload: dict | None = None
+    columns: str = "*"
     count_mode: str | None = None
     order_by: tuple | None = None
     max_rows: int | None = None
     _negate: bool = False
 
     # --- construção da query (muta e devolve self, como o postgrest-py) ---
-    def select(self, *columns, count=None, head=None):
+    def select(self, columns="*", count=None, head=None):
+        self.columns = columns
         self.count_mode = count
         return self
 
     def insert(self, payload):
         self.payload = payload
         return self
+
+    def update(self, payload):
+        self.update_payload = payload
+        return self
+
+    def in_(self, col, values):
+        values = list(values)
+        return self._add(lambda row: row.get(col) in values)
 
     @property
     def not_(self):
@@ -77,12 +88,21 @@ class FakeQuery:
         if self.payload is not None:
             return self._execute_insert()
         rows = [r for r in self.db.tables.setdefault(self.table, []) if all(f(r) for f in self.filters)]
+        if self.update_payload is not None:
+            for row in rows:
+                row.update(self.update_payload)
+            self.db.updates.append((self.table, dict(self.update_payload), len(rows)))
+            return FakeResponse(copy.deepcopy(rows))
         if self.order_by:
             col, desc = self.order_by
             rows.sort(key=lambda r: (r.get(col) is None, r.get(col)), reverse=desc)
         if self.max_rows is not None:
             rows = rows[: self.max_rows]
         count = len(rows) if self.count_mode == "exact" else None
+        if self.columns != "*":
+            # Como o PostgREST: só devolve as colunas pedidas
+            wanted = [c.strip() for c in self.columns.split(",")]
+            rows = [{c: r.get(c) for c in wanted} for r in rows]
         return FakeResponse(copy.deepcopy(rows), count)
 
     def _execute_insert(self) -> FakeResponse:
@@ -107,6 +127,10 @@ class FakeAuth:
 
     def __init__(self):
         self.users: dict[str, str] = {}  # token -> user id
+        self.session_token: str | None = None  # sessão do frontend depois do login
+
+    def get_session(self):
+        return SimpleNamespace(access_token=self.session_token) if self.session_token else None
 
     def get_user(self, jwt=None):
         if jwt not in self.users:
@@ -136,6 +160,7 @@ class FakeSupabase:
     def __init__(self, tables: dict | None = None):
         self.tables: dict[str, list[dict]] = copy.deepcopy(tables) if tables else {}
         self.inserts: list[tuple[str, dict]] = []
+        self.updates: list[tuple[str, dict, int]] = []
         self.rpc_calls: list[tuple[str, dict]] = []
         self.fail_on: dict[str, Exception] = {}
         self.next_id = 1000

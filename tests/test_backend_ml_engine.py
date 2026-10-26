@@ -67,6 +67,28 @@ def test_risco_do_bairro_da_bd_igual_ao_do_treino_para_os_mesmos_dados(mlops, ra
         assert engine.get_neighbourhood_risk(neighbourhood, stats) == pytest.approx(trained[neighbourhood])
 
 
+def test_risco_do_bairro_no_treino_igual_ao_que_a_api_calcularia(mlops, raw_df, trained_artifacts):
+    """
+    Para cada consulta, a feature Neighbourhood_Risk do treino é o que a API calcularia com a BD
+    no dia da marcação (vista neighbourhood_stats = consultas que já tinham acontecido).
+    """
+    engine = MLEngine(models_dir=str(trained_artifacts[0]))
+    df = mlops.pipeline.transform_data(raw_df)
+    X, _ = mlops.train.engineer_features(df)
+    checked = 0
+    for idx in X.index[::5]:
+        row = df.loc[idx]
+        past = df[df["AppointmentDay"] < row["ScheduledDay"].normalize()]
+        if past.empty:
+            continue  # BD sem resultados: a API usaria o neighbourhood_risk.json
+        grouped = past.groupby(past["Neighbourhood"].str.strip().str.upper())["No-show"]
+        stats = [{"neighbourhood": n, "appointments": int(c), "no_shows": int(s)}
+                 for n, c, s in zip(grouped.size().index, grouped.size(), grouped.sum())]
+        assert X.loc[idx, "Neighbourhood_Risk"] == pytest.approx(engine.get_neighbourhood_risk(row["Neighbourhood"], stats))
+        checked += 1
+    assert checked > 20
+
+
 def test_predict_com_todas_as_colunas_do_treino(trained_artifacts):
     models_dir, X_engineered = trained_artifacts
     engine = MLEngine(models_dir=str(models_dir))

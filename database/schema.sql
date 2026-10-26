@@ -52,9 +52,14 @@ CREATE TABLE IF NOT EXISTS predictions (
     UNIQUE (appointment_id, model_name)             -- uma previsão por consulta e por modelo
 );
 
+-- As vistas são apagadas e recriadas (não guardam dados): CREATE OR REPLACE VIEW não consegue
+-- mudar a ordem nem o nome das colunas de uma versão anterior.
+DROP VIEW IF EXISTS appointment_overview;
+DROP VIEW IF EXISTS neighbourhood_stats;
+
 -- Vista para o frontend: consulta + paciente + previsão numa só linha.
 -- security_invoker faz com que a vista respeite o RLS das tabelas.
-CREATE OR REPLACE VIEW appointment_overview WITH (security_invoker = true) AS
+CREATE VIEW appointment_overview WITH (security_invoker = true) AS
 SELECT
     a.appointment_id,
     a.appointment_day,
@@ -74,7 +79,7 @@ LEFT JOIN predictions pr ON pr.appointment_id = a.appointment_id;
 
 -- Faltas por bairro, só com consultas que já aconteceram (no_show preenchido).
 -- O backend usa-a para calcular o risco do bairro em tempo real, com a mesma suavização do treino.
-CREATE OR REPLACE VIEW neighbourhood_stats WITH (security_invoker = true) AS
+CREATE VIEW neighbourhood_stats WITH (security_invoker = true) AS
 SELECT
     upper(trim(p.neighbourhood))         AS neighbourhood,
     count(*)                             AS appointments,
@@ -143,16 +148,15 @@ CREATE POLICY "Ler o próprio perfil" ON profiles
 DROP POLICY IF EXISTS "Ler pacientes" ON patients;
 CREATE POLICY "Ler pacientes" ON patients
     FOR SELECT TO authenticated USING (true);
-DROP POLICY IF EXISTS "Criar pacientes" ON patients;
-CREATE POLICY "Criar pacientes" ON patients
-    FOR INSERT TO authenticated WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Ler consultas" ON appointments;
 CREATE POLICY "Ler consultas" ON appointments
     FOR SELECT TO authenticated USING (true);
+
+-- Pacientes e consultas só são criados pelo backend (com validação e previsão).
+-- Apagam-se as políticas antigas que deixavam o frontend inserir diretamente.
+DROP POLICY IF EXISTS "Criar pacientes" ON patients;
 DROP POLICY IF EXISTS "Criar consultas" ON appointments;
-CREATE POLICY "Criar consultas" ON appointments
-    FOR INSERT TO authenticated WITH CHECK (created_by = auth.uid());
 
 -- Registar presença/falta: só a coluna no_show, e só em consultas que já aconteceram.
 -- O Supabase dá UPDATE à tabela inteira por omissão; tira-se e dá-se só na coluna.

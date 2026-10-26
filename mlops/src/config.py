@@ -41,9 +41,11 @@ modelos = [
     'LightGBM'
 ]
 
+# Avaliação temporal: o teste são os últimos TEST_SIZE das consultas (por dia de consulta);
+# no treino, validação walk-forward em N_TIME_FOLDS janelas
 TEST_SIZE = 0.2
+N_TIME_FOLDS = 4
 
-NUMBER_OF_SEEDS = 50
 OPTUNA_TRAIN_STEPS = 30
 
 # Intervalos das features categóricas. O backend tem uma cópia em backend/src/core/features.py
@@ -57,5 +59,9 @@ WAITING_DAYS_LABELS = ['MesmoDia', '1-3_Dias', '4-7_Dias', '8-14_Dias', '15-30_D
 # Um bairro com poucas consultas fica perto da média global em vez de 0% ou 100%.
 NEIGHBOURHOOD_SMOOTHING = 20
 
-# Probabilidade a partir da qual a API considera que o paciente vai faltar
-DECISION_THRESHOLD = 0.5
+# Modelo de custos (simulação de impacto e escolha do threshold): ligar a um paciente de risco custa
+# CALL_MINUTES de trabalho administrativo e evita a falta em INTERVENTION_SUCCESS_RATE dos casos,
+# recuperando APPOINTMENT_MINUTES de consulta
+APPOINTMENT_MINUTES = 30
+CALL_MINUTES = 3
+INTERVENTION_SUCCESS_RATE = 0.40

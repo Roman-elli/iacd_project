@@ -73,14 +73,14 @@ def trained_artifacts(tmp_path, mlops, raw_df):
     from sklearn.linear_model import LogisticRegression
 
     df = mlops.pipeline.transform_data(raw_df)
-    X, y, preprocessor = mlops.train.preprocess_features(df)
+    X, y = mlops.train.engineer_features(df)
     models_dir = tmp_path / "models"
     mlops.train.save_artifacts(
-        model=LogisticRegression(max_iter=500).fit(X, y),
-        preprocessor=preprocessor,
+        pipeline=mlops.train.build_pipeline(X, LogisticRegression(max_iter=500)).fit(X, y),
         neighbourhood_risk=mlops.train.build_neighbourhood_risk(df),
         model_name="LightGBM",
-        metrics={"roc_auc_mean": 0.75},
+        metrics={"test_roc_auc": 0.73},
+        threshold=0.42,
         output_dir=models_dir,
     )
-    return models_dir, mlops.train.engineer_features(df)[0]
+    return models_dir, X

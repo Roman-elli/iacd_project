@@ -105,6 +105,18 @@ def test_schema_pode_correr_duas_vezes(database_factory):
         conn.execute((PROJECT_ROOT / "database" / "schema.sql").read_text(encoding="utf-8"))
 
 
+def test_schema_atualiza_vista_de_uma_versao_anterior(database_factory):
+    """Uma BD com a appointment_overview antiga (outras colunas) dava erro 42P16 com CREATE OR REPLACE VIEW."""
+    uri = database_factory()
+    with psycopg.connect(uri, autocommit=True) as conn:
+        conn.execute("DROP VIEW appointment_overview")
+        conn.execute("CREATE VIEW appointment_overview AS "
+                     "SELECT appointment_id, appointment_day, sms_received, no_show FROM appointments")
+        conn.execute((PROJECT_ROOT / "database" / "schema.sql").read_text(encoding="utf-8"))
+        columns = conn.execute("SELECT * FROM appointment_overview LIMIT 0").description
+    assert [c.name for c in columns][:3] == ["appointment_id", "appointment_day", "scheduled_at"]
+
+
 # ---------------------------------------------------------------- create_appointment_with_prediction
 
 def test_funcao_cria_consulta_e_previsao_para_paciente_existente(db):
@@ -168,6 +180,17 @@ def test_rececionista_regista_presenca_so_em_consultas_passadas(db):
     rows = db.execute("SELECT appointment_id, no_show FROM appointments WHERE appointment_id IN (901, 902) "
                       "ORDER BY 1").fetchall()
     assert rows == [(901, True), (902, None)]
+
+
+@pytest.mark.parametrize("sql", [
+    "INSERT INTO patients (patient_id, gender, age, neighbourhood) VALUES (60, 'F', 30, 'CENTRO')",
+    "INSERT INTO appointments (patient_id, scheduled_at, appointment_day) VALUES (7, now(), current_date + 1)",
+])
+def test_frontend_nao_insere_diretamente(db, sql):
+    """Pacientes e consultas só entram pela função do backend (com validação e previsão)."""
+    with pytest.raises(errors.InsufficientPrivilege), db.transaction():
+        as_role(db, "authenticated")
+        db.execute(sql)
 
 
 def test_rececionista_nao_pode_alterar_outras_colunas(db):

@@ -6,7 +6,7 @@ import pytest
 pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
-from api_client import APIClient  # noqa: E402
+from api_client import APIClient, BackendError  # noqa: E402
 from fakes import FakeSupabase  # noqa: E402
 from helpers import PROJECT_ROOT  # noqa: E402
 
@@ -15,11 +15,19 @@ USER_ID = "00000000-0000-0000-0000-000000000001"
 
 
 class RecordingApi:
-    def __init__(self):
-        self.calls = []
+    """Substitui o APIClient na página Nova consulta: guarda as chamadas e devolve uma previsão."""
 
-    def create_appointment(self, patient_data, appointment_data, is_new_patient):
-        self.calls.append((patient_data, appointment_data, is_new_patient))
+    def __init__(self, probability=0.3, error=None):
+        self.calls = []
+        self.probability = probability
+        self.error = error
+
+    def create_appointment(self, patient_id, appointment_day, sms_received, patient_data=None):
+        self.calls.append(dict(patient_id=patient_id, appointment_day=appointment_day,
+                               sms_received=sms_received, patient_data=patient_data))
+        if self.error:
+            raise self.error
+        return {"appointment_id": 1001, "probability": self.probability, "predicted_no_show": self.probability >= 0.5}
 
 
 def page(name, api, **state):
@@ -42,13 +50,31 @@ def submit_new_appointment(at, patient_id, neighbourhood=None):
 
 # ---------------------------------------------------------------- Nova consulta
 
-def test_nova_consulta_paciente_existente():
-    api = RecordingApi()
+def test_nova_consulta_paciente_existente_mostra_a_previsao():
+    api = RecordingApi(probability=0.3)
     at = submit_new_appointment(page("pages/nova_consulta.py", api), "123")
-    assert not at.exception and at.success[0].value == "Consulta criada."
-    patient, appt, is_new = api.calls[0]
-    assert (patient, is_new) == ({}, False)
-    assert appt["patient_id"] == 123 and appt["created_by"] == USER_ID
+    assert not at.exception and at.success[0].value == "Consulta n.º 1001 criada."
+    assert at.metric[0].value == "30%"
+    assert len(at.warning) == 0
+    call = api.calls[0]
+    assert (call["patient_id"], call["patient_data"], call["appointment_day"]) == (123, None, date.today())
+
+
+def test_nova_consulta_risco_alto_mostra_aviso():
+    at = submit_new_appointment(page("pages/nova_consulta.py", RecordingApi(probability=0.8)), "123")
+    assert at.metric[0].value == "80%"
+    assert "Risco alto" in at.warning[0].value
+
+
+@pytest.mark.parametrize("error,message", [
+    (BackendError("Paciente não encontrado", 404), "Esse paciente não existe."),
+    (BackendError("Já existe um paciente com esse número", 409), "Já existe um paciente com esse número"),
+    (BackendError("Não foi possível contactar o serviço de previsões."), "Não foi possível contactar"),
+])
+def test_nova_consulta_mostra_erros_do_backend(error, message):
+    at = submit_new_appointment(page("pages/nova_consulta.py", RecordingApi(error=error)), "123")
+    assert at.error[0].value.startswith(message)
+    assert len(at.success) == 0
 
 
 def test_nova_consulta_rejeita_numero_invalido():
@@ -68,15 +94,54 @@ def test_nova_consulta_paciente_novo_exige_bairro():
 def test_nova_consulta_paciente_novo_normaliza_bairro():
     api = RecordingApi()
     submit_new_appointment(page("pages/nova_consulta.py", api), "123", neighbourhood="  jardim da penha ")
-    patient, _, is_new = api.calls[0]
-    assert is_new and patient["neighbourhood"] == "JARDIM DA PENHA" and patient["patient_id"] == 123
+    call = api.calls[0]
+    assert call["patient_id"] == 123 and call["patient_data"]["neighbourhood"] == "JARDIM DA PENHA"
 
 
 def test_nova_consulta_paciente_novo_com_espacos_no_numero():
     api = RecordingApi()
     submit_new_appointment(page("pages/nova_consulta.py", api), " 123 ", neighbourhood="CENTRO")
-    patient, appt, _ = api.calls[0]
-    assert patient["patient_id"] == appt["patient_id"] == 123
+    assert api.calls[0]["patient_id"] == 123
+
+
+# ---------------------------------------------------------------- Registar presença
+
+def attendance_api(monkeypatch, day=None):
+    monkeypatch.setenv("SUPABASE_URL", "http://localhost")
+    monkeypatch.setenv("SUPABASE_KEY", "anon")
+    day = (day or date.today()).isoformat()
+    overview = [
+        {"appointment_id": 1, "appointment_day": day, "patient_id": 9, "gender": "F", "age": 30,
+         "neighbourhood": "CENTRO", "probability": 0.7, "no_show": None},
+        {"appointment_id": 2, "appointment_day": day, "patient_id": 3, "gender": "M", "age": 50,
+         "neighbourhood": "CENTRO", "probability": 0.1, "no_show": None},
+    ]
+    api = APIClient()
+    api.db = FakeSupabase({"appointment_overview": overview})
+    # Como na BD real, a vista mostra logo o que se grava na tabela
+    api.db.tables["appointments"] = api.db.tables["appointment_overview"]
+    return api
+
+
+def test_registar_presenca_lista_consultas_pendentes_do_dia(monkeypatch):
+    at = page("pages/registar_presenca.py", attendance_api(monkeypatch))
+    assert not at.exception
+    assert at.button[0].label == "Guardar (2 presenças, 0 faltas)"
+
+
+def test_registar_presenca_guarda_e_confirma(monkeypatch):
+    api = attendance_api(monkeypatch)
+    at = page("pages/registar_presenca.py", api)
+    at.button[0].click().run()
+    assert {r["appointment_id"]: r["no_show"] for r in api.db.tables["appointments"]} == {1: False, 2: False}
+    assert at.success[0].value == "2 consultas registadas."
+    assert at.info[0].value == "Não há consultas por registar neste dia."
+
+
+def test_registar_presenca_sem_consultas(monkeypatch):
+    api = attendance_api(monkeypatch, day=date(2016, 4, 29))
+    at = page("pages/registar_presenca.py", api)
+    assert at.info[0].value == "Não há consultas por registar neste dia."
 
 
 # ---------------------------------------------------------------- Previsões

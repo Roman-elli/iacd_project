@@ -51,6 +51,9 @@ def login_page():
             
         except AuthApiError:
             st.error("Email ou password errados.")
+        except Exception:
+            # Ex.: sem internet ou Supabase em baixo (o st.rerun() não é apanhado: não é um Exception)
+            st.error("Não foi possível contactar o servidor de autenticação. Tenta novamente.")
 
 # Se NÃO estiver logado, corre o login e pára (o CSS lá em cima já garantiu que não há barra)
 if "user_id" not in st.session_state:
@@ -82,4 +85,4 @@ with col3:
         st.rerun()
 
 st.markdown("---")
-st.write("👈 Escolha uma opção no menu lateral (Previsões ou Nova Consulta) para começar a trabalhar.")
+st.write("👈 Escolha uma opção no menu lateral (Previsões, Nova Consulta ou Registar Presença) para começar a trabalhar.")

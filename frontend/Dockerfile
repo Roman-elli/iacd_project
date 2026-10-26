@@ -10,5 +10,5 @@ COPY src/ .
 
 EXPOSE 8501
 
-# SUPABASE_URL e SUPABASE_KEY vêm de variáveis de ambiente (docker run -e / Secret no Kubernetes)
+# SUPABASE_URL, SUPABASE_KEY e BACKEND_URL vêm de variáveis de ambiente (docker run -e / Secret no Kubernetes)
 CMD ["streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=8501"]

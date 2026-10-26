@@ -1,5 +1,7 @@
 import pandas as pd
 
+import src.config as cfg
+
 def analyze_data(df):
     """Imprime métricas e distribuições para análise de sanidade dos dados."""
     print("\n--- Balanceamento da Classe Alvo (No-show) ---")
@@ -17,7 +19,8 @@ def analyze_data(df):
             print(f"\n{col}:")
             print((df[col].value_counts(normalize=True) * 100).round(2))
 
-def simulate_operational_efficiency(y_true, y_pred, appointment_duration_mins=30, manual_call_mins=3, intervention_success_rate=0.40):
+def simulate_operational_efficiency(y_true, y_pred, appointment_duration_mins=cfg.APPOINTMENT_MINUTES,
+                                    manual_call_mins=cfg.CALL_MINUTES, intervention_success_rate=cfg.INTERVENTION_SUCCESS_RATE):
     """
     Simula o impacto na eficiência hospitalar (horas médicas e administrativas poupadas).
     """

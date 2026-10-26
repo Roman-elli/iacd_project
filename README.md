@@ -1,19 +1,17 @@
 # Previsão de Faltas a Consultas
 
-Sistema que estima a probabilidade de um paciente faltar a uma consulta médica (*no-show*), para que a equipa
-possa concentrar lembretes e confirmações nos casos de maior risco.
+Sistema que estima a probabilidade de um paciente faltar a uma consulta médica (*no-show*), para que a equipa possa concentrar lembretes e confirmações nos casos de maior risco.
 
 O modelo é treinado com o dataset público [Medical Appointment No Shows](https://www.kaggle.com/datasets/joniarroba/noshowappointments)
-(~110 mil consultas em Vitória, Brasil, 2016). Na aplicação, os funcionários fazem login, marcam consultas e consultam
-as previsões.
+(~110 mil consultas em Vitória, Brasil, 2016). Na aplicação, os funcionários fazem login, marcam consultas e consultam as previsões.
 
 ## Arquitetura
 
 ```mermaid
 flowchart LR
     U([Funcionário]) --> F["Frontend<br/>Streamlit"]
-    F -- "login e leituras<br/>(publishable key + RLS)" --> S[("Supabase<br/>Postgres + Auth")]
-    F -. "POST /api/v1/predict-and-save<br/>(fase 5, por fazer)" .-> B["Backend<br/>Flask"]
+    F -- "login, leituras e registo de presenças<br/>(publishable key + RLS)" --> S[("Supabase<br/>Postgres + Auth")]
+    F -- "POST /api/v1/predict-and-save<br/>(token de sessão)" --> B["Backend<br/>Flask"]
     B -- "secret key<br/>RPC transacional" --> S
     B -- carrega --> M[["Artefactos do modelo<br/>model.pkl + metadados"]]
     N["MLOps<br/>notebook + src/"] -- gera --> M
@@ -25,7 +23,7 @@ flowchart LR
 | **MLOps** | [mlops/](mlops/) | Limpa os dados, cria features, otimiza 5 modelos com Optuna, avalia-os e exporta o escolhido (LightGBM) para `mlops/results/models/`. |
 | **Backend** | [backend/](backend/) | API Flask. Valida o pedido, autentica o utilizador, calcula as features, chama o modelo e grava paciente, consulta e previsão numa só transação. |
 | **Base de dados** | [database/](database/) | Schema do Supabase (tabelas, vistas, função transacional, RLS) e script de carga do CSV. |
-| **Frontend** | [frontend/](frontend/) | App Streamlit: login, nova consulta e lista de previsões com filtros e exportação CSV. |
+| **Frontend** | [frontend/](frontend/) | App Streamlit: login; nova consulta (via backend, mostra logo a probabilidade); lista de previsões com filtros e exportação CSV; registo de presenças. |
 | **Testes** | [tests/](tests/) | Testes unitários e de contrato entre as partes (ver [Testes](#testes)). |
 
 ### Como é feita uma previsão
@@ -37,6 +35,10 @@ flowchart LR
 4. Constrói as mesmas 19 features do treino ([core/features.py](backend/src/core/features.py)) e calcula a probabilidade
    ([core/ml_engine.py](backend/src/core/ml_engine.py)).
 5. Grava tudo com a função `create_appointment_with_prediction`: ou fica tudo gravado, ou nada.
+6. O frontend mostra a probabilidade e, se for alta, sugere confirmar a consulta com o paciente.
+
+Depois da consulta, a página **Registar presença** grava quem faltou (`no_show`). Esses registos alimentam o histórico
+dos pacientes e o risco dos bairros usados nas previsões seguintes.
 
 ### Contrato entre o treino e a API
 
@@ -51,6 +53,52 @@ O notebook exporta, com `save_artifacts` ([mlops/src/train.py](mlops/src/train.p
 O risco do bairro é suavizado para a média global (`(faltas + 20 × taxa_global) / (consultas + 20)`), para que bairros
 com poucas consultas não fiquem com 0% ou 100%. A API aplica a mesma fórmula às faltas registadas na BD, por isso o
 valor atualiza-se sozinho à medida que se registam presenças.
+
+## Metodologia de ML
+
+**Sem fuga de informação.** O modelo prevê no momento da marcação, por isso cada consulta de treino só usa o que se
+sabia nesse dia: o histórico do paciente e o risco do bairro contam apenas consultas que já tinham acontecido antes do
+dia da marcação (`past_outcomes` em [train.py](mlops/src/train.py)). É exatamente o que a API encontra na BD, e há testes
+que o comparam com a API e com um cálculo de força bruta. Numa versão anterior, ~30% do histórico usado no treino
+ainda não tinha acontecido quando a consulta foi marcada.
+
+**Avaliação temporal.** Em produção o modelo prevê consultas futuras, por isso:
+
+- **Teste:** os últimos dias de consulta (1 a 8 de junho de 2016, ~24% das consultas), usados só para a avaliação final.
+- **Hiperparâmetros (Optuna):** treino nos dias mais antigos do conjunto de treino, validação nos mais recentes.
+- **Validação walk-forward:** 4 janelas crescentes no treino (treina no passado, valida no bloco seguinte), para ter
+  média ± desvio do ROC-AUC.
+- O pré-processador está dentro do `Pipeline`, por isso só aprende com os dados de treino de cada avaliação.
+
+**Threshold pelo custo.** O threshold é o que maximiza os minutos poupados nas previsões de validação: cada paciente
+sinalizado custa uma chamada de 3 min e cada falta sinalizada é evitada em 40% dos casos, recuperando 30 min de consulta
+(parâmetros em [config.py](mlops/src/config.py), os mesmos da simulação de impacto). Os modelos usam pesos balanceados,
+por isso as probabilidades não estão calibradas: o threshold é escolhido nos dados e não fixado em 0,5.
+
+**Modelo final.** O escolhido (LightGBM) é treinado de novo com todos os dados e exportado. O SHAP e a simulação de
+impacto usam a versão treinada só no treino, avaliada nos dias de teste.
+
+### Resultados
+
+Execução completa do notebook (5 modelos × 30 trials). Precisão, recall e F1 no threshold escolhido de cada modelo.
+
+| Modelo | ROC-AUC walk-forward | Threshold | ROC-AUC teste | Precisão | Recall | F1 |
+|---|---|---|---|---|---|---|
+| LightGBM (exportado) | 0,732 ± 0,011 | 0,58 | 0,731 | 0,318 | 0,564 | 0,407 |
+| XGBoost | 0,732 ± 0,012 | 0,59 | 0,732 | 0,314 | 0,580 | 0,408 |
+| RandomForest | 0,730 ± 0,010 | 0,55 | 0,731 | 0,301 | 0,708 | 0,423 |
+| LogisticRegression | 0,733 ± 0,010 | 0,59 | 0,728 | 0,304 | 0,663 | 0,417 |
+| KNN | 0,697 ± 0,011 | 0,23 | 0,698 | 0,289 | 0,620 | 0,395 |
+
+Os quatro melhores modelos ficam a menos de 0,005 de AUC uns dos outros. Com a metodologia anterior (split aleatório e
+fuga de informação no histórico) o LightGBM tinha 0,749: a diferença é otimismo da avaliação, não perda de qualidade.
+
+Simulação de impacto nos 8 dias de teste (26 450 consultas, 4 882 faltas), com o LightGBM:
+
+| | Sem modelo | Com modelo |
+|---|---|---|
+| Chamadas de confirmação | 1 322 h (ligar a todos) | 432 h (só alto risco) |
+| Horas de consulta vazias | 2 441 h | 1 891 h (cerca de 1 100 faltas evitadas) |
 
 ## Estrutura do repositório
 
@@ -67,13 +115,13 @@ database/
   load_data.py            carrega mlops/data/processed_appointments.csv para a BD
 frontend/src/
   app.py                  login e página inicial
-  api_client.py           acesso ao Supabase
-  pages/                  nova_consulta.py, previsoes.py
+  api_client.py           leituras e presenças no Supabase; criação de consultas no backend
+  pages/                  nova_consulta.py, previsoes.py, registar_presenca.py
 mlops/
   assets/                 dataset original
   data/                   dataset processado
   notebooks/note.ipynb    pipeline completo: dados → treino → avaliação → exportação → SHAP → impacto
-  src/                    config, pipeline (limpeza), train (features, modelos, exportação), analyze
+  src/                    config, pipeline (limpeza), train (features, avaliação temporal, exportação), analyze
   results/                modelos e gráficos gerados (não vão para o git)
 tests/                    pytest
 infra/                    docker-compose (por fazer)
@@ -89,13 +137,13 @@ infra/                    docker-compose (por fazer)
 | 2. Contrato treino ↔ API | A API calcula as 19 features do treino; artefacto único (`model.pkl`) com metadados; modelo final treinado com 100% dos dados; versões do scikit-learn e LightGBM fixadas iguais; risco dos bairros suavizado. |
 | 3. Base de dados | Função transacional `create_appointment_with_prediction`; vista `neighbourhood_stats`; permissão para registar presenças (só a coluna `no_show`, só em consultas passadas); schema reexecutável. |
 | 4. Backend | Autenticação com o token do Supabase (`created_by` vem do token); validação completa dos pedidos; erros 400 / 401 / 404 / 409 sem expor detalhes internos; risco do bairro calculado na BD; Supabase atualizado para 2.33 (aceita as chaves `sb_secret_` / `sb_publishable_`). |
+| 5. Frontend ligado ao backend | "Nova consulta" chama a API e mostra a probabilidade; nova página "Registar presença"; o frontend deixou de poder inserir pacientes e consultas diretamente (só o backend cria); erros de rede tratados no login e nas chamadas à API. |
+| 6. Retreino sem fuga de informação | Histórico e risco do bairro só com consultas anteriores à marcação (iguais aos da API); avaliação temporal (teste nos últimos dias, Optuna e walk-forward só no treino); pré-processador dentro do `Pipeline`; threshold escolhido pelo custo; SHAP e simulação de impacto em dias futuros. Ver [Metodologia de ML](#metodologia-de-ml). |
 
 ### Planeado
 
 | Fase | Resumo |
 |---|---|
-| 5. Frontend ligado ao backend | A página "Nova consulta" passa a chamar a API e mostra a probabilidade logo; nova página "Registar presença". **Hoje o frontend ainda grava diretamente no Supabase, sem previsão.** |
-| 6. Retreino sem fuga de informação | O histórico do paciente no treino ainda usa consultas que não tinham acontecido na marcação (~30% dos pares). Corrigir, avaliar com split temporal (AUC esperado ~0.72 em vez de ~0.75), escolher o threshold pelo custo e alinhar o risco do bairro entre treino e API. |
 | 7. Infraestrutura | Dockerfiles do backend e do mlops, `docker-compose`, modelo versionado. |
 | 8. Retreino periódico (opcional) | Treinar com os dados da BD, avaliar no mês mais recente e só promover se for melhor. |
 
@@ -128,6 +176,7 @@ Criar um `.env` na raiz (não vai para o git):
 | `SUPABASE_URL` | frontend, backend | URL do projeto (`https://<id>.supabase.co`) |
 | `SUPABASE_KEY` | frontend | Publishable key (`sb_publishable_...`) |
 | `SUPABASE_SECRET_KEY` | backend | Secret key (`sb_secret_...`). Nunca a pôr no frontend. |
+| `BACKEND_URL` | frontend (opcional) | URL da API; por omissão `http://localhost:5000` |
 | `DATABASE_URL` | `load_data.py` | Connection string do Postgres (Supabase → Connect → Session pooler) |
 | `MODELS_DIR` | backend (opcional) | Pasta dos artefactos; por omissão `mlops/results/models` |
 | `FLASK_DEBUG` | backend (opcional) | `1` para modo debug em desenvolvimento |
@@ -142,9 +191,12 @@ Criar um `.env` na raiz (não vai para o git):
 ### 5. Treinar o modelo
 
 Abrir [mlops/notebooks/note.ipynb](mlops/notebooks/note.ipynb) com o kernel do `.venv` e fazer **Restart & Run All**.
-Os artefactos ficam em `mlops/results/models/`. O treino completo (5 modelos × 30 trials × 50 partições) demora.
+Os artefactos ficam em `mlops/results/models/`. O treino completo (5 modelos × 30 trials do Optuna + validação
+walk-forward) demora alguns minutos.
 
 ### 6. Arrancar
+
+Em dois terminais (o frontend precisa da API para criar consultas):
 
 ```bash
 uv run python backend/src/app.py               # API em http://localhost:5000
@@ -160,6 +212,7 @@ uv run pytest
 Os testes não usam o Supabase real (é substituído por um fake em memória) nem leem o `.env`. Os testes do
 [schema.sql](database/schema.sql) correm num Postgres local criado pelo `pgserver`. Os testes de contrato garantem que:
 
+- o pedido que o frontend monta é aceite pela rota real do backend (de ponta a ponta, sem rede);
 - as features da API são as mesmas do treino, para a mesma consulta;
 - os artefactos gerados pelo código de treino servem à rota real;
 - os inserts respeitam as colunas obrigatórias do schema e os parâmetros da função SQL;
@@ -211,7 +264,8 @@ Verificação simples de que a API está no ar.
 | `create_appointment_with_prediction` | Função transacional; só o backend (service role) a pode chamar |
 
 Com RLS ativo, qualquer utilizador com login lê os dados e só pode alterar a coluna `no_show` de consultas que já
-aconteceram. O backend usa a secret key, que ignora o RLS, e por isso exige sempre um token válido.
+aconteceram. Pacientes e consultas só são criados pelo backend, através da função transacional. O backend usa a secret
+key, que ignora o RLS, e por isso exige sempre um token válido.
 
 ## Dataset e licença
 
