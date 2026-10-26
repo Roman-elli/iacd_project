@@ -84,11 +84,28 @@ def get_preprocessor(X):
     
     return preprocessor, num_features, cat_features
 
+import json # <-- Adicione no topo do ficheiro (junto dos outros imports)
+
 def preprocess_features(df):
     """
     Função principal orquestradora.
-    AGORA RETORNA TAMBÉM O 'preprocessor' PARA O EXPORTARMOS!
+    Retorna o 'preprocessor' e exporta o dicionário de risco dos bairros.
     """
+    # 1. Calcular a taxa histórica média de faltas para cada bairro
+    df_temp = df.copy()
+    df_temp['NoShow_num'] = df_temp['No-show'].astype(int)
+    risco_bairro = df_temp.groupby('Neighbourhood')['NoShow_num'].mean().to_dict()
+    
+    # 2. Converter chaves para maiúsculas (para garantir match perfeito na API)
+    risco_bairro = {str(k).upper(): float(v) for k, v in risco_bairro.items()}
+    risco_bairro['DEFAULT_RISK'] = 0.20 # Valor padrão para bairros desconhecidos
+    
+    # 3. Guardar no disco
+    with open("neighbourhood_risk.json", "w", encoding="utf-8") as f:
+        json.dump(risco_bairro, f, ensure_ascii=False, indent=4)
+    print("[+] Ficheiro 'neighbourhood_risk.json' criado com sucesso!")
+    # ----------------------------------------------
+
     # 1. Aplicar a lógica de negócio
     X_engineered, y = engineer_features(df)
     
@@ -106,7 +123,6 @@ def preprocess_features(df):
     X_processed = pd.DataFrame(X_processed_array, columns=all_feature_names, index=X_engineered.index)
     X_processed = X_processed.astype('float32')
     
-    # A diferença principal: Retornamos o objeto preprocessor
     return X_processed, y, preprocessor
 
 def get_optuna_model(trial, model_name):

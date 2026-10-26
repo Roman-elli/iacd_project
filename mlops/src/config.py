@@ -1,8 +1,9 @@
 from pathlib import Path
 
+# Certo — sobe até mlops/
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-RAW_DATA_PATH = PROJECT_ROOT / "assets" / "appointments_dataset.csv"
+RAW_DATA_PATH = PROJECT_ROOT / "assets" / "appointments_dataset.csv"   
 DATA_PATH = PROJECT_ROOT / "data"
 RESULTS_PATH = PROJECT_ROOT / "results"
 MODELS_PATH = RESULTS_PATH / "models"

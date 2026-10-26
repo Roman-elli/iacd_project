@@ -26,7 +26,7 @@ class MLEngine:
             self.preprocessor = joblib.load(path / "preprocessor.pkl")
             
             # Carregar o dicionário de risco dos bairros
-            with open(path / "neighbourhood_risk.json", "r") as f:
+            with open(path / "neighbourhood_risk.json", "r", encoding="utf-8") as f:
                 self.neighbourhood_risk = json.load(f)
                 
             print("[+] Modelos e Artefactos de ML carregados com sucesso!")

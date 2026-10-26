@@ -16,7 +16,7 @@ import psycopg
 from dotenv import load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-CSV_PATH = PROJECT_ROOT / "model_development" / "data" / "processed_appointments.csv"
+CSV_PATH = PROJECT_ROOT / "mlops" / "data" / "processed_appointments.csv"
 
 PATIENT_COLUMNS = [
     "patient_id", "gender", "age", "neighbourhood", "scholarship",
