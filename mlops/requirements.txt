@@ -1,8 +1,8 @@
 pandas>=2.2
 numpy>=1.26
-scikit-learn>=1.6
+scikit-learn==1.9.1
 xgboost>=2.0
-lightgbm>=4.0
+lightgbm==4.7.0
 optuna>=3.6
 shap>=0.45
 matplotlib>=3.8

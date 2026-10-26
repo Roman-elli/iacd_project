@@ -35,17 +35,31 @@ class APIClient:
             return date.today(), date.today()
         return date.fromisoformat(first[0]["appointment_day"]), date.fromisoformat(last[0]["appointment_day"])
         
-    def get_predictions(self, start_date: str, end_date: str, only_pending: bool):
+    def _overview(self, start_date: str, end_date: str, only_pending: bool, columns: str = "*", **select_options):
         query = (
             self.db.table("appointment_overview")
-            .select("*", count=None, head=None)
+            .select(columns, **select_options)
             .gte("appointment_day", start_date)
             .lte("appointment_day", end_date)
         )
         if only_pending:
             query = query.is_("no_show", "null")
         return query
-        
+
+    def get_predictions(self, start_date: str, end_date: str, only_pending: bool):
+        return self._overview(start_date, end_date, only_pending)
+
+    def get_prediction_counts(self, start_date: str, end_date: str, only_pending: bool, high_risk_threshold: float) -> dict:
+        """Contagens feitas na BD (count='exact', head=True): não descarrega as linhas."""
+        def count():
+            return self._overview(start_date, end_date, only_pending, "appointment_id", count="exact", head=True)
+
+        return {
+            "total": count().execute().count or 0,
+            "predicted": count().not_.is_("probability", "null").execute().count or 0,
+            "high_risk": count().gte("probability", high_risk_threshold).execute().count or 0,
+        }
+
     def create_appointment(self, patient_data: dict, appointment_data: dict, is_new_patient: bool):
         if is_new_patient:
             self.db.table("patients").insert(patient_data).execute()

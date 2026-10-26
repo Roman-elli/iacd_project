@@ -45,7 +45,8 @@ def login_page():
             else:
                 st.session_state.user_name = email.split("@")[0].capitalize()
                 
-            st.session_state.user_role = profile[0]["role"] if profile else "assistente"
+            # 'receptionist' é o papel por omissão na tabela profiles
+            st.session_state.user_role = profile[0]["role"] if profile else "receptionist"
             st.rerun()
             
         except AuthApiError:
@@ -58,9 +59,11 @@ if "user_id" not in st.session_state:
 
 
 # --- CABEÇALHO SUPERIOR (Quando já está logado) ---
+# Os papéis possíveis são os do CHECK de profiles.role em database/schema.sql
 cargos_bonitos = {
     "admin": "Administrador",
-    "assistente": "Assistente"
+    "doctor": "Médico(a)",
+    "receptionist": "Rececionista",
 }
 cargo_display = cargos_bonitos.get(st.session_state.user_role, "Utilizador")
 

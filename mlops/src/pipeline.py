@@ -20,10 +20,12 @@ def transform_data(df):
     df['AppointmentDayOfWeek'] = df['AppointmentDay'].dt.dayofweek
     df['AppointmentMonth'] = df['AppointmentDay'].dt.month
     
-    # 5. Limpeza (Remover tempos de espera negativos)
+    # 5. Limpeza (Remover tempos de espera negativos e idades negativas)
     anomalies_mask = df['WaitingDays'] < 0
     print(f"[*] Registos removidos (Tempo de espera negativo): {anomalies_mask.sum()}")
-    df = df[~anomalies_mask]
-    
+    negative_age_mask = df['Age'] < 0
+    print(f"[*] Registos removidos (Idade negativa): {negative_age_mask.sum()}")
+    df = df[~anomalies_mask & ~negative_age_mask]
+
     return df
 

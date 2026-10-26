@@ -22,23 +22,16 @@ if len(period) != 2:
     st.stop()
 start, end = period
 
-# Usamos a query construída no nosso APIClient
-query_base = api.get_predictions(start.isoformat(), end.isoformat(), only_pending)
-
-# Nota: As funções de count exato (.execute().count) deveriam idealmente ir para a APIClient,
-# mas mantemos aqui por agora para manter o seu comportamento exato.
-total = query_base.execute().count or 0  # Em Supabase real isto precisaria de .select('id', count='exact')
-predicted = 0 # Adicione a lógica de contagem correta aqui (gte("probability", 0))
-high_risk = 0 # Adicione a lógica de contagem correta aqui (gte("probability", HIGH_RISK_THRESHOLD))
+counts = api.get_prediction_counts(start.isoformat(), end.isoformat(), only_pending, HIGH_RISK_THRESHOLD)
 
 m1, m2, m3, m4 = st.columns(4)
-m1.metric("Consultas", total)
-m2.metric("Com previsão", predicted)
-m3.metric("Sem previsão", total - predicted)
-m4.metric(f"Risco alto (≥ {HIGH_RISK_THRESHOLD:.0%})", high_risk)
+m1.metric("Consultas", counts["total"])
+m2.metric("Com previsão", counts["predicted"])
+m3.metric("Sem previsão", counts["total"] - counts["predicted"])
+m4.metric(f"Risco alto (≥ {HIGH_RISK_THRESHOLD:.0%})", counts["high_risk"])
 
 rows = (
-    query_base
+    api.get_predictions(start.isoformat(), end.isoformat(), only_pending)
     .gte("probability", min_prob)
     .order("probability", desc=True)
     .limit(MAX_ROWS)

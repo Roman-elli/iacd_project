@@ -13,7 +13,8 @@ st.caption("A previsão é calculada na próxima execução do job de previsão.
 is_new_patient = st.toggle("Paciente novo")
 
 with st.form("new_appointment", clear_on_submit=True):
-    patient_id = st.text_input("Número do paciente")
+    # strip() uma única vez: o mesmo valor é usado no paciente e na consulta
+    patient_id = st.text_input("Número do paciente").strip()
 
     # Dicionário vazio se não for paciente novo
     patient_data = {}
@@ -52,7 +53,7 @@ with st.form("new_appointment", clear_on_submit=True):
     submitted = st.form_submit_button("Criar consulta")
 
 if submitted:
-    if not patient_id.strip().isdigit():
+    if not patient_id.isdigit():
         st.error("O número do paciente tem de ser um número inteiro.")
         st.stop()
         

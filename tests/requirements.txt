@@ -1,0 +1,21 @@
+# Dependências para correr a suite de testes (a partir da raiz do projeto):
+#   pip install -r tests/requirements.txt
+#   python -m pytest
+# No macOS, o xgboost/lightgbm precisam da libomp (brew install libomp);
+# sem ela os testes de mlops são ignorados (skip) em vez de falharem.
+pytest>=8
+pandas>=2.2
+numpy>=1.26
+scikit-learn>=1.6
+xgboost>=2.0
+lightgbm>=4.0
+optuna>=3.6
+matplotlib>=3.8
+seaborn>=0.13
+joblib>=1.3
+flask>=3.0
+pydantic>=2.7
+python-dotenv>=1.0
+streamlit>=1.50
+psycopg[binary]>=3.2
+pgserver>=0.1  # Postgres local para tests/test_database_schema.py (faz skip sem ele)

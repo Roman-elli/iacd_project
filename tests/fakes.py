@@ -1,0 +1,193 @@
+"""Duplos de teste: um Supabase em memória com a parte da API do postgrest que o projeto usa."""
+import copy
+from dataclasses import dataclass, field
+from types import SimpleNamespace
+
+
+class AuthApiError(Exception):
+    pass
+
+
+class PostgrestAPIError(Exception):
+    def __init__(self, message: str = "", code: str = ""):
+        super().__init__(message)
+        self.message = message
+        self.code = code
+
+
+@dataclass
+class FakeResponse:
+    data: list
+    count: int | None = None
+
+
+@dataclass
+class FakeQuery:
+    db: "FakeSupabase"
+    table: str
+    filters: list = field(default_factory=list)
+    payload: dict | list | None = None
+    count_mode: str | None = None
+    order_by: tuple | None = None
+    max_rows: int | None = None
+    _negate: bool = False
+
+    # --- construção da query (muta e devolve self, como o postgrest-py) ---
+    def select(self, *columns, count=None, head=None):
+        self.count_mode = count
+        return self
+
+    def insert(self, payload):
+        self.payload = payload
+        return self
+
+    @property
+    def not_(self):
+        self._negate = True
+        return self
+
+    def _add(self, predicate):
+        negate, self._negate = self._negate, False
+        self.filters.append((lambda row: not predicate(row)) if negate else predicate)
+        return self
+
+    def eq(self, col, value):
+        return self._add(lambda row: row.get(col) == value)
+
+    def gte(self, col, value):
+        return self._add(lambda row: row.get(col) is not None and row[col] >= value)
+
+    def lte(self, col, value):
+        return self._add(lambda row: row.get(col) is not None and row[col] <= value)
+
+    def is_(self, col, value):
+        assert value == "null", "o fake só suporta is_(col, 'null')"
+        return self._add(lambda row: row.get(col) is None)
+
+    def order(self, col, desc=False):
+        self.order_by = (col, desc)
+        return self
+
+    def limit(self, n):
+        self.max_rows = n
+        return self
+
+    # --- execução ---
+    def execute(self) -> FakeResponse:
+        if self.payload is not None:
+            return self._execute_insert()
+        rows = [r for r in self.db.tables.setdefault(self.table, []) if all(f(r) for f in self.filters)]
+        if self.order_by:
+            col, desc = self.order_by
+            rows.sort(key=lambda r: (r.get(col) is None, r.get(col)), reverse=desc)
+        if self.max_rows is not None:
+            rows = rows[: self.max_rows]
+        count = len(rows) if self.count_mode == "exact" else None
+        return FakeResponse(copy.deepcopy(rows), count)
+
+    def _execute_insert(self) -> FakeResponse:
+        rows = self.payload if isinstance(self.payload, list) else [self.payload]
+        self.db.inserts.append((self.table, copy.deepcopy(self.payload)))
+        if self.table in self.db.fail_on:
+            raise self.db.fail_on[self.table]
+        stored = []
+        for row in rows:
+            row = dict(row)
+            id_col = self.db.ID_COLUMNS.get(self.table)
+            if id_col and id_col not in row:
+                self.db.next_id += 1
+                row[id_col] = self.db.next_id
+            self.db.tables.setdefault(self.table, []).append(row)
+            stored.append(copy.deepcopy(row))
+        return FakeResponse(stored)
+
+
+class FakeAuth:
+    """auth.get_user(jwt): devolve o utilizador do token ou AuthApiError, como o Supabase Auth."""
+
+    def __init__(self):
+        self.users: dict[str, str] = {}  # token -> user id
+
+    def get_user(self, jwt=None):
+        if jwt not in self.users:
+            raise AuthApiError("invalid JWT")
+        return SimpleNamespace(user=SimpleNamespace(id=self.users[jwt]))
+
+
+@dataclass
+class FakeRpc:
+    db: "FakeSupabase"
+    fn: str
+    params: dict
+
+    def execute(self) -> FakeResponse:
+        self.db.rpc_calls.append((self.fn, copy.deepcopy(self.params)))
+        snapshot = copy.deepcopy(self.db.tables)
+        try:
+            return FakeResponse(getattr(self.db, f"_rpc_{self.fn}")(**self.params))
+        except Exception:
+            self.db.tables = snapshot  # como numa transação: se falhar, não fica nada a meio
+            raise
+
+
+class FakeSupabase:
+    ID_COLUMNS = {"appointments": "appointment_id", "predictions": "prediction_id"}
+
+    def __init__(self, tables: dict | None = None):
+        self.tables: dict[str, list[dict]] = copy.deepcopy(tables) if tables else {}
+        self.inserts: list[tuple[str, dict]] = []
+        self.rpc_calls: list[tuple[str, dict]] = []
+        self.fail_on: dict[str, Exception] = {}
+        self.next_id = 1000
+        self.auth = FakeAuth()
+
+    def table(self, name: str) -> FakeQuery:
+        return FakeQuery(self, name)
+
+    def rpc(self, fn: str, params: dict) -> FakeRpc:
+        return FakeRpc(self, fn, params)
+
+    def inserted(self, table: str) -> list:
+        return [payload for t, payload in self.inserts if t == table]
+
+    def _rpc_create_appointment_with_prediction(self, p_patient_id, p_patient, p_scheduled_at, p_appointment_day,
+                                                p_sms_received, p_created_by, p_model_name, p_probability,
+                                                p_predicted_no_show):
+        """Mesmo comportamento da função em database/schema.sql (testada a sério em test_database_schema.py)."""
+        if p_patient is not None:
+            if any(r["patient_id"] == p_patient_id for r in self.tables.get("patients", [])):
+                raise PostgrestAPIError("duplicate key value violates unique constraint", code="23505")
+            self.table("patients").insert({**p_patient, "patient_id": p_patient_id}).execute()
+        appointment = self.table("appointments").insert({
+            "patient_id": p_patient_id, "scheduled_at": p_scheduled_at, "appointment_day": p_appointment_day,
+            "sms_received": p_sms_received, "created_by": p_created_by,
+        }).execute().data[0]
+        self.table("predictions").insert({
+            "appointment_id": appointment["appointment_id"], "model_name": p_model_name,
+            "probability": p_probability, "predicted_no_show": p_predicted_no_show,
+        }).execute()
+        return appointment["appointment_id"]
+
+
+class FakeMLEngine:
+    """Substitui o MLEngine: guarda as features que recebe e devolve uma probabilidade fixa."""
+
+    model_name = "FakeModel_20260101"
+    threshold = 0.5
+
+    def __init__(self, probability: float = 0.42, risk: dict | None = None, error: Exception | None = None):
+        self.probability = probability
+        self.risk = risk or {}
+        self.error = error
+        self.received = []
+        self.stats_received = []
+
+    def get_neighbourhood_risk(self, neighbourhood, stats=None):
+        self.stats_received.append(stats)
+        return self.risk.get(str(neighbourhood).upper(), 0.2)
+
+    def predict(self, features_df):
+        self.received.append(features_df.copy())
+        if self.error:
+            raise self.error
+        return self.probability

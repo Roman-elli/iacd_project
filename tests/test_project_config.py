@@ -1,0 +1,54 @@
+"""Verificações estáticas de infraestrutura e configuração (Dockerfiles, requirements, artefactos)."""
+import json
+import re
+import subprocess
+import sys
+
+import pytest
+
+from helpers import PROJECT_ROOT
+
+
+def pinned_version(requirements: str, package: str) -> str:
+    return re.search(rf"^{package}==([\d.]+)$", requirements, re.M).group(1)
+
+
+@pytest.mark.xfail(reason="Ficheiros de infraestrutura vazios: o projeto não é deployável com Docker")
+@pytest.mark.parametrize("path", ["backend/Dockerfile", "mlops/Dockerfile", "infra/docker-compose.yml"])
+def test_ficheiros_de_infra_nao_estao_vazios(path):
+    assert (PROJECT_ROOT / path).read_text().strip()
+
+
+def test_dockerfile_do_frontend_copia_ficheiros_existentes():
+    dockerfile = (PROJECT_ROOT / "frontend" / "Dockerfile").read_text()
+    for src in re.findall(r"^COPY\s+(\S+)\s+\S+", dockerfile, re.M):
+        assert (PROJECT_ROOT / "frontend" / src).exists(), f"COPY {src}: não existe em frontend/"
+    assert re.search(r'CMD \["streamlit", "run", "app.py"', dockerfile)
+    assert (PROJECT_ROOT / "frontend" / "src" / "app.py").exists()
+
+
+@pytest.mark.parametrize("package", ["scikit-learn", "lightgbm"])
+def test_mesma_versao_exata_no_treino_e_no_backend(package):
+    """Os pickles do modelo só são fiáveis com as mesmas versões com que foram criados."""
+    backend = (PROJECT_ROOT / "backend" / "requirements.txt").read_text()
+    mlops = (PROJECT_ROOT / "mlops" / "requirements.txt").read_text()
+    pinned = rf"^{package}==([\d.]+)$"
+    assert re.search(pinned, backend, re.M) and re.search(pinned, mlops, re.M), "tem de estar fixado com =="
+    assert pinned_version(backend, package) == pinned_version(mlops, package)
+
+
+def test_notebook_consegue_importar_src():
+    """Corre o setup da 1.ª célula do notebook (até ao import de src.config) a partir da pasta do notebook."""
+    notebook = json.loads((PROJECT_ROOT / "mlops" / "notebooks" / "note.ipynb").read_text(encoding="utf-8"))
+    first_cell = "".join(next(c for c in notebook["cells"] if c["cell_type"] == "code")["source"])
+    setup = first_cell[: first_cell.index("import src.config as cfg") + len("import src.config as cfg")]
+    # Bibliotecas pesadas (shap, sklearn...) não interessam para este teste
+    third_party = r"^(import|from) (numpy|pandas|shap|joblib|matplotlib|tqdm|sklearn)\b"
+    setup = "\n".join(l for l in setup.splitlines() if not re.match(third_party, l))
+    r = subprocess.run([sys.executable, "-c", setup],
+                       cwd=PROJECT_ROOT / "mlops" / "notebooks", capture_output=True)
+    assert r.returncode == 0, r.stderr.decode()[-300:]
+
+
+def test_backend_nao_arranca_em_modo_debug():
+    assert "debug=True" not in (PROJECT_ROOT / "backend" / "src" / "app.py").read_text()
