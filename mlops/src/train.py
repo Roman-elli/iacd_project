@@ -20,81 +20,94 @@ import src.config as cfg
 # Desativar logs verbosos do Optuna
 optuna.logging.set_verbosity(optuna.logging.WARNING)
 
-def preprocess_features(df):
-    """Prepara as features para modelação (Feature Engineering, Encoding e Scaling)."""
-    
-    # Garantir que não alteramos o dataframe original por engano
+# Adicione estes imports no topo do seu train.py
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+import numpy as np
+import pandas as pd
+
+def engineer_features(df):
+    """
+    Passo 1.1: Feature Engineering (Lógica de Negócio).
+    Separámos isto do scaling porque esta lógica será aplicada 
+    exatamente da mesma forma na API.
+    """
     df = df.copy()
-    
-    # ---------------------------------------------------------
-    # CAMINHO 1: Histórico do Paciente (Comportamento Passado)
-    # ---------------------------------------------------------
-    # 1. Ordenar por data da consulta é OBRIGATÓRIO para não usar o futuro para prever o passado
     df = df.sort_values(by='AppointmentDay')
-    
     df['NoShow_num'] = df['No-show'].astype(int)
     
-    # 2. Contar quantas consultas o paciente já teve ANTES desta
     df['Past_Appointments'] = df.groupby('PatientId').cumcount()
-    
-    # 3. Contar a soma de faltas que o paciente teve ANTES desta (shift(1) garante que a consulta atual não conta)
     df['Past_NoShows'] = df.groupby('PatientId')['NoShow_num'].transform(lambda x: x.shift().cumsum()).fillna(0)
-    
-    # 4. Criar a feature de ouro: Taxa Histórica de Faltas do paciente
-    # (Se é a primeira vez que o paciente vai à clínica, a taxa é 0)
     df['Patient_NoShow_Rate'] = np.where(df['Past_Appointments'] > 0, 
-                                         df['Past_NoShows'] / df['Past_Appointments'], 
-                                         0)
+                                         df['Past_NoShows'] / df['Past_Appointments'], 0)
     
-    # ---------------------------------------------------------
-    # CAMINHO 2: Otimizar a Variável WaitingDays
-    # ---------------------------------------------------------
-    # Criar categorias de tempo baseadas na psicologia humana e logística
     bins = [-1, 0, 3, 7, 14, 30, float('inf')]
     labels = ['MesmoDia', '1-3_Dias', '4-7_Dias', '8-14_Dias', '15-30_Dias', 'Mais_de_30_Dias']
-    
-    # pd.cut agrupa os números contínuos nas categorias que definimos
     df['WaitingDays_Group'] = pd.cut(df['WaitingDays'], bins=bins, labels=labels)
 
-    # Adicionar logo a seguir à criação das categorias do WaitingDays
-    df["AgeGroup"] = pd.cut(
-        df["Age"],
-        bins=[-1, 12, 25, 45, 65, 120],
-        labels=["Crianca", "Jovem", "Adulto", "MeiaIdade", "Idoso"]
-    )
+    df["AgeGroup"] = pd.cut(df["Age"], bins=[-1, 12, 25, 45, 65, 120],
+                            labels=["Crianca", "Jovem", "Adulto", "MeiaIdade", "Idoso"])
 
-    # ---------------------------------------------------------
-    # CAMINHO 3: Risco Histórico do Bairro (Target Encoding Temporal)
-    # ---------------------------------------------------------
-    # Em vez de 81 colunas (One-Hot), criamos 1 única coluna com a taxa de faltas acumulada daquele bairro.
-    # O shift().expanding().mean() calcula a média de faltas do bairro até à data da consulta, sem olhar para a própria consulta.
     df['Neighbourhood_Risk'] = df.groupby('Neighbourhood')['NoShow_num'].transform(
         lambda x: x.shift().expanding().mean()
-    ).fillna(0) # fillna(0) para o primeiro paciente de sempre de um bairro
+    ).fillna(0)
     
-    
-    # ---------------------------------------------------------
-    # PREPARAÇÃO FINAL (Encoding e Scaling)
-    # ---------------------------------------------------------
-    # IMPORTANTE: Temos de adicionar o 'Neighbourhood' à lista do que é apagado, 
-    # para que o get_dummies não o transforme em 81 colunas!
     drop_cols = ['PatientId', 'ScheduledDay', 'AppointmentDay', 'No-show', 'NoShow_num', 'Neighbourhood']
-        
     X = df.drop(columns=[col for col in drop_cols if col in df.columns])
     y = df['No-show'].astype(int)
     
-    # O pd.get_dummies vai transformar o nosso novo 'WaitingDays_Group' 
-    # (e o Gender, etc.) em várias colunas de 0s e 1s automaticamente.
-    X = pd.get_dummies(X, drop_first=True)
+    return X, y
+
+def get_preprocessor(X):
+    """
+    Passo 1.2: Cria a pipeline de transformação.
+    """
+    # Deteta automaticamente as colunas numéricas e categóricas
+    num_features = X.select_dtypes(include=['int64', 'float64', 'float32', 'int32']).columns.tolist()
+    cat_features = X.select_dtypes(include=['object', 'category', 'bool']).columns.tolist()
     
-    # Scaling
-    scaler = StandardScaler()
-    X_scaled = pd.DataFrame(scaler.fit_transform(X), columns=X.columns)
+    # StandardScaler para números
+    numeric_transformer = StandardScaler()
     
-    # Converter para float32 para poupar memória e acelerar (Downcast)
-    X_scaled = X_scaled.astype('float32')
+    # OneHotEncoder para categorias
+    # IMPORTANTE: handle_unknown='ignore' faz com que, se a API receber um bairro/categoria
+    # que não existia no treino, ele ignore (coloca tudo a 0) em vez de crashar.
+    categorical_transformer = OneHotEncoder(drop='first', sparse_output=False, handle_unknown='ignore')
     
-    return X_scaled, y
+    preprocessor = ColumnTransformer(
+        transformers=[
+            ('num', numeric_transformer, num_features),
+            ('cat', categorical_transformer, cat_features)
+        ],
+        remainder='passthrough'
+    )
+    
+    return preprocessor, num_features, cat_features
+
+def preprocess_features(df):
+    """
+    Função principal orquestradora.
+    AGORA RETORNA TAMBÉM O 'preprocessor' PARA O EXPORTARMOS!
+    """
+    # 1. Aplicar a lógica de negócio
+    X_engineered, y = engineer_features(df)
+    
+    # 2. Criar a planta (preprocessor)
+    preprocessor, num_cols, cat_cols = get_preprocessor(X_engineered)
+    
+    # 3. FIT & TRANSFORM (Aprender com os dados e transformar)
+    X_processed_array = preprocessor.fit_transform(X_engineered)
+    
+    # 4. Reconstruir o DataFrame para o SHAP e os gráficos continuarem a funcionar
+    ohe = preprocessor.named_transformers_['cat']
+    cat_feature_names = ohe.get_feature_names_out(cat_cols)
+    all_feature_names = num_cols + list(cat_feature_names)
+    
+    X_processed = pd.DataFrame(X_processed_array, columns=all_feature_names, index=X_engineered.index)
+    X_processed = X_processed.astype('float32')
+    
+    # A diferença principal: Retornamos o objeto preprocessor
+    return X_processed, y, preprocessor
 
 def get_optuna_model(trial, model_name):
     """Define o espaço de pesquisa de hiperparâmetros para cada modelo com pesos balanceados."""
