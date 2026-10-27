@@ -30,7 +30,9 @@ class APIClient:
 
         self.db: Client = create_client(url, key)
         # http permite usar outro cliente (ex.: nos testes)
-        self.http = http or httpx.Client(base_url=os.environ.get("BACKEND_URL", "http://localhost:5000"), timeout=30)
+        # 127.0.0.1 e não localhost: no Windows, localhost tenta primeiro IPv6 (::1), onde o Flask não escuta,
+        # e cada pedido demora mais 2 s
+        self.http = http or httpx.Client(base_url=os.environ.get("BACKEND_URL", "http://127.0.0.1:5000"), timeout=30)
 
     def login(self, email, password):
         return self.db.auth.sign_in_with_password({"email": email, "password": password})

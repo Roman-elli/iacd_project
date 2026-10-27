@@ -178,7 +178,7 @@ Criar um `.env` na raiz (não vai para o git):
 | `SUPABASE_URL` | frontend, backend | URL do projeto (`https://<id>.supabase.co`) |
 | `SUPABASE_KEY` | frontend | Publishable key (`sb_publishable_...`) |
 | `SUPABASE_SECRET_KEY` | backend | Secret key (`sb_secret_...`). Nunca a pôr no frontend. |
-| `BACKEND_URL` | frontend (opcional) | URL da API; por omissão `http://localhost:5000` |
+| `BACKEND_URL` | frontend (opcional) | URL da API; por omissão `http://127.0.0.1:5000` (no Windows, `localhost` acrescenta 2 s a cada pedido) |
 | `DATABASE_URL` | `load_data.py` | Connection string do Postgres (Supabase → Connect → Session pooler) |
 | `MODELS_DIR` | backend (opcional) | Pasta dos artefactos; por omissão `mlops/results/models` |
 | `FLASK_DEBUG` | backend (opcional) | `1` para modo debug em desenvolvimento |

@@ -409,7 +409,31 @@ desempenho real. Para isso, cada previsão tem de gravar as features que usou (u
 
 ---
 
-## 12. Antes da defesa
+## 12. Verificação do sistema a correr (27/10)
+
+Backend + frontend locais, Supabase real, modelo `LightGBM_20261027`, utilizador de teste `teste.defesa@exemplo.pt`
+(papel `receptionist`). Usa evidência para o slide 6.
+
+- **Login:** o JWT é emitido pelo Supabase; uma password errada é recusada; o perfil é lido com RLS.
+- **Nova consulta:** a previsão chega logo. Consulta + previsão ficam gravadas com `created_by` e o nome do modelo.
+  Recalculada fora do backend com os dados da BD, dá exatamente a mesma probabilidade.
+- **Histórico:** para um paciente com 8 consultas e 3 faltas, o backend usou exatamente esse histórico.
+- **Ciclo:** registar faltas pelo frontend fez subir a previsão seguinte do mesmo paciente (0,074 → 0,111), sem
+  retreino. A subida não é estritamente monótona (2 faltas: 0,114; 3 faltas: 0,111), porque o modelo é de árvores.
+  Este teste também confirmou o P13: uma falta registada no próprio dia já conta para o histórico.
+- **Previsões:** a contagem de risco alto bate certo com `predicted_no_show` na BD; a lista sai ordenada.
+- **Segurança:** com o JWT do utilizador, o frontend **não** consegue inserir pacientes, chamar a função transacional,
+  registar presença numa consulta futura nem alterar outra coluna além de `no_show`; cada utilizador só lê o próprio
+  perfil.
+- **Erros:** 401 (sem token / token inválido), 400 (data passada), 404 (paciente inexistente), 409 (número repetido).
+- **Latência:** mediana 0,6 s, máximo 0,8 s (NFR-02 cumprido). Antes da correção eram 2,6 s: no Windows,
+  `localhost` tenta primeiro IPv6 e perde 2 s. O `BACKEND_URL` passou a usar `127.0.0.1` por omissão. Do tempo
+  restante, cerca de 0,3 s é a vista `neighbourhood_stats`, que agrega as 110 mil consultas em cada pedido (melhoria
+  possível: vista materializada ou cache).
+- **Páginas Streamlit:** o login, as Previsões, a Nova consulta (com o aviso de risco alto) e o Registar presença
+  renderizam sem erros.
+
+## 13. Antes da defesa
 
 - [x] Correr o notebook para gerar `mlops/results/models/` (feito a 27/10 no PC do Samuel, com seed fixa; noutro PC, correr outra vez dá o mesmo modelo, P10)
 - [ ] Criar o `.env` na raiz (ver README, "Variáveis de ambiente") e correr backend + frontend uma vez antes da defesa
