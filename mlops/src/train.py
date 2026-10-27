@@ -230,7 +230,8 @@ def tune_model(X_train, y_train, dates_train, model_name, n_trials=20):
         pipeline = build_pipeline(X_t, get_optuna_model(trial, model_name)).fit(X_t, y_t)
         return roc_auc_score(y_v, pipeline.predict_proba(X_v)[:, 1])
 
-    study = optuna.create_study(direction='maximize')
+    # Seed fixa: sem ela cada execução do notebook escolhe hiperparâmetros (e threshold) diferentes
+    study = optuna.create_study(direction='maximize', sampler=optuna.samplers.TPESampler(seed=42))
     study.optimize(objective, n_trials=n_trials)
 
     return get_optuna_model(study.best_trial, model_name)

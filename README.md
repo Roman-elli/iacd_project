@@ -84,11 +84,13 @@ Execução completa do notebook (5 modelos × 30 trials). Precisão, recall e F1
 
 | Modelo | ROC-AUC walk-forward | Threshold | ROC-AUC teste | Precisão | Recall | F1 |
 |---|---|---|---|---|---|---|
-| LightGBM (exportado) | 0,732 ± 0,011 | 0,58 | 0,731 | 0,318 | 0,564 | 0,407 |
-| XGBoost | 0,732 ± 0,012 | 0,59 | 0,732 | 0,314 | 0,580 | 0,408 |
-| RandomForest | 0,730 ± 0,010 | 0,55 | 0,731 | 0,301 | 0,708 | 0,423 |
+| LightGBM (exportado) | 0,732 ± 0,011 | 0,58 | 0,733 | 0,320 | 0,575 | 0,411 |
+| XGBoost | 0,732 ± 0,011 | 0,56 | 0,732 | 0,305 | 0,678 | 0,420 |
+| RandomForest | 0,730 ± 0,010 | 0,57 | 0,730 | 0,311 | 0,633 | 0,417 |
 | LogisticRegression | 0,733 ± 0,010 | 0,59 | 0,728 | 0,304 | 0,663 | 0,417 |
-| KNN | 0,697 ± 0,011 | 0,23 | 0,698 | 0,289 | 0,620 | 0,395 |
+| KNN | 0,697 ± 0,011 | 0,23 | 0,698 | 0,290 | 0,620 | 0,395 |
+
+O Optuna usa uma seed fixa (`TPESampler(seed=42)`): correr o notebook outra vez dá exatamente estes números.
 
 Os quatro melhores modelos ficam a menos de 0,005 de AUC uns dos outros. Com a metodologia anterior (split aleatório e
 fuga de informação no histórico) o LightGBM tinha 0,749: a diferença é otimismo da avaliação, não perda de qualidade.
@@ -97,8 +99,8 @@ Simulação de impacto nos 8 dias de teste (26 450 consultas, 4 882 faltas), com
 
 | | Sem modelo | Com modelo |
 |---|---|---|
-| Chamadas de confirmação | 1 322 h (ligar a todos) | 432 h (só alto risco) |
-| Horas de consulta vazias | 2 441 h | 1 891 h (cerca de 1 100 faltas evitadas) |
+| Chamadas de confirmação | 1 322 h (ligar a todos) | 439 h (só alto risco) |
+| Horas de consulta vazias | 2 441 h | 1 880 h (cerca de 1 120 faltas evitadas) |
 
 ## Estrutura do repositório
 

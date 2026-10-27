@@ -41,7 +41,7 @@
 | **Onde** | Notebook `mlops/notebooks/note.ipynb` (`mlops/src/train.py`) | Backend: `POST /api/v1/predict-and-save` |
 | **Dados** | CSV de 110 mil consultas (Vitória, Brasil, 2016) | Dados do paciente + histórico + estatísticas do bairro, lidos da BD no momento |
 | **Duração** | Minutos (5 modelos × 30 tentativas do Optuna) | Milissegundos |
-| **Resultado** | 3 ficheiros: `model.pkl`, `model_meta.json`, `neighbourhood_risk.json` | Uma probabilidade e uma decisão (risco alto se ≥ threshold, hoje 0,58) |
+| **Resultado** | 3 ficheiros: `model.pkl`, `model_meta.json`, `neighbourhood_risk.json` | Uma probabilidade e uma decisão (risco alto se ≥ threshold do `model_meta.json`: 0,58) |
 
 O modelo (o "conhecimento") só muda quando se treina outra vez. Os dados que lhe dão à entrada mudam todos os dias,
 porque são lidos da BD em cada previsão.
@@ -58,12 +58,12 @@ O paciente 123 marca hoje uma consulta para 15/11.
      uma taxa de 40%;
    - a taxa de faltas do bairro X.
 4. Calcula as 19 features: dias de espera = 19, SMS, hora e dia da semana da marcação, faixa etária, etc.
-5. O modelo devolve, por exemplo, 0,71. Como 0,71 ≥ 0,58, a consulta fica marcada como risco alto.
+5. O modelo devolve, por exemplo, 0,71. Como 0,71 ≥ 0,58 (o threshold), a consulta fica marcada como risco alto.
 6. Paciente (se for novo), consulta e previsão ficam gravados **numa só transação**.
 7. No dia 15/11 regista-se se o paciente veio. A partir daí, esse resultado entra no histórico das próximas previsões.
 
-Se o paciente for novo, não tem histórico: as features ficam a 0 e o peso passa para os outros fatores (cerca de 60% das
-consultas do dataset estão nesta situação).
+Se o paciente for novo, não tem histórico: as features ficam a 0 e o peso passa para os outros fatores (72% das
+consultas do dataset estão nesta situação: o Canvas diz 60%, corrigir).
 
 ### Os três processos agendados (planeado)
 
@@ -109,8 +109,9 @@ e **as lacunas entre as duas**. O problema atual é outro: os documentos apresen
 | P3 | **Os papéis não controlam nada**. `admin`, `doctor` e `receptionist` só aparecem no cabeçalho; qualquer utilizador faz tudo. Não existe papel `auditor`, apesar de "Auditor" ser utilizador-chave nos slides | `frontend/src/app.py`, `schema.sql` | Os slides falam de "acesso restrito por perfil" | Lacuna: acrescentar `auditor` ao CHECK de `profiles.role` e verificar o papel no backend e no RLS |
 | P4 | **A idade fica guardada como número fixo**, e não como data de nascimento. Os pacientes importados têm a idade de 2016, e o backend usa essa idade nas previsões. Também não há forma de atualizar os dados de um paciente | `schema.sql` (`patients.age`), `v1_appointments.py` | Para pacientes existentes, a feature `Age`/`AgeGroup` fica errada e cada vez mais desatualizada | Guardar `birth_date` e calcular a idade no momento da previsão |
 | P5 | **A feature `AppointmentMonth` só tem 3 valores no treino** (abril 3 mil, maio 81 mil, junho 26 mil), e o teste é só junho. Em produção (novembro) o modelo recebe um valor que nunca viu | `pipeline.py`, `features.py` | O modelo aprende "maio vs junho", o que não generaliza | Retirar a feature e retreinar, ou justificar e assumir |
-| P6 | **As probabilidades não estão calibradas** (o treino usa pesos balanceados), mas o ecrã mostra "Probabilidade de faltar: 62%". Na realidade, só cerca de 32% dos sinalizados faltam (precisão 0,318) | `nova_consulta.py`, `previsoes.py` | O FR-02 promete uma probabilidade de 0 a 100%, e o número engana o utilizador | Mostrar "risco alto/baixo" ou uma pontuação, ou calibrar (`CalibratedClassifierCV`) |
+| P6 | **As probabilidades não estão calibradas** (o treino usa pesos balanceados), mas o ecrã mostra "Probabilidade de faltar: 62%". Na realidade, só cerca de 32% dos sinalizados faltam (precisão 0,320) | `nova_consulta.py`, `previsoes.py` | O FR-02 promete uma probabilidade de 0 a 100%, e o número engana o utilizador | Mostrar "risco alto/baixo" ou uma pontuação, ou calibrar (`CalibratedClassifierCV`) |
 | P7 | ~~Dois thresholds diferentes (0,5 na página Previsões, 0,58 no backend)~~ | `previsoes.py`, `api_client.py` | — | **Corrigido**: a página conta como risco alto as consultas com `predicted_no_show`, a decisão gravada pelo backend com o threshold do modelo |
+| P17 | ~~O treino não era reprodutível (Optuna sem *seed*)~~ | `train.py` | — | **Corrigido**: `TPESampler(seed=42)`. Duas execuções seguidas dão os mesmos números, já atualizados no README |
 | P8 | **O modelo vem de outro contexto**: Vitória, Brasil, 2016. Os bairros de uma clínica portuguesa são todos desconhecidos (recebem a taxa global) e "Bolsa Família" é um programa brasileiro | Dataset | O júri pode perguntar "isto funciona em Portugal?" | Assumir como limitação de prova de conceito: o retreino com dados locais é o caminho |
 
 ### Média prioridade: operação e evidência
@@ -142,7 +143,7 @@ e **as lacunas entre as duas**. O problema atual é outro: os documentos apresen
 | B2 Auditoria | "Proposta", com o SQL da secção 5 |
 | B3 YAML | Retirar, ou rotular "rascunho alvo" |
 | B4 Tecnologias | Flask (ver secção 8) |
-| B5 Métricas | ROC-AUC 0,731; precisão 0,318; recall 0,564; F1 0,407 + simulação de impacto (chamadas 1322 h → 432 h; cerca de 1100 faltas evitadas em 8 dias) |
+| B5 Métricas | LightGBM (README, reprodutível): ROC-AUC 0,733 (walk-forward 0,732 ± 0,011); precisão 0,320; recall 0,575; F1 0,411; threshold 0,58. Simulação de impacto (8 dias de teste): chamadas 1322 h → 439 h; cerca de 1120 faltas evitadas |
 | B6 Fuga de informação | Calculado no treino (`past_outcomes`) e na API, com a mesma regra; testes garantem que são iguais |
 | B7 Falhas | Colunas "Hoje" e "Alvo (K8s)" |
 | B8 Login | Já está feito: Supabase Auth emite o JWT e o backend valida-o |
@@ -154,13 +155,13 @@ e **as lacunas entre as duas**. O problema atual é outro: os documentos apresen
 ## 4. Canvas e workbook
 
 **Canvas**
-- [ ] PDF com o nome `GroupXX_ProjectVisionCanvas.pdf`; acertar a versão (V0 / V1)
+- [ ] Exportar `docs/GroupXX_ProjectVisionCanvas.docx` para **PDF** e trocar `XX` pelo número do grupo (nos 3 ficheiros); acertar a versão (V0 / V1)
 - [ ] B: os mesmos utilizadores da apresentação (assistente administrativa, auditor)
 - [ ] D: "pontuação de risco" em vez de "probabilidade de 0 a 100%" (P6)
 - [ ] E: retirar "especialidade médica"; fontes: dataset público (treino) + dados introduzidos na app + presenças registadas
 - [ ] F: dentro: "previsão na marcação + atualização diária", "registo de presenças", "auditoria de acessos", "monitorização e retreino". Fora: sistema hospitalar, SMS, remarcações (sem alteração)
 - [ ] G: trocar "o pipeline batch atualiza o dashboard" por "a previsão aparece no momento da marcação" e "as métricas reais são calculadas a partir das presenças registadas"
-- [ ] H: o risco dos 35% do próprio dia fica resolvido pela previsão na marcação. Novos riscos: modelo treinado no Brasil em 2016 (P8); *concept drift*; dados de saúde numa cloud (secção 9). Questão aberta resolvida: o threshold é escolhido pelo custo das chamadas (0,58)
+- [ ] H: o risco dos 35% do próprio dia fica resolvido pela previsão na marcação. Novos riscos: modelo treinado no Brasil em 2016 (P8); *concept drift*; dados de saúde numa cloud (secção 9). Questão aberta resolvida: o threshold é escolhido pelo custo das chamadas. Os pacientes sem histórico são 72% (o Canvas diz 60%)
 - [ ] I: novas ações (auditoria, leituras via API, Docker/K8s, monitorização, retreino com dados locais), com responsável
 - [ ] Pitch: "prevê o risco no momento da marcação" em vez de "prevê diariamente em batch"
 - [ ] Assinalar a Quality check
@@ -325,7 +326,7 @@ Passos: Dockerfiles do backend e do mlops → `docker-compose` (teste local) →
 
 | Tecnologia | Alternativa | Porquê | Trade-off |
 |---|---|---|---|
-| Flask | FastAPI | Simples e conhecido pela equipa. A inferência ocupa o CPU, por isso o async não ajuda. A validação é feita com pydantic na mesma | Sem documentação OpenAPI automática |
+| Flask | FastAPI | Simples e conhecido pela equipa. A carga de uma clínica é baixa, e chega com vários workers gunicorn. A validação é feita com pydantic na mesma | Sem async (os pedidos à BD bloqueiam o worker); sem documentação OpenAPI automática |
 | Supabase (Postgres) | Postgres próprio / MongoDB | Relacional (transações, triggers), Auth e RLS incluídos | Serviço externo; dados de saúde na cloud (secção 9) |
 | Streamlit | React | Dashboard em Python, desenvolvimento rápido | Menos controlo visual |
 | LightGBM | XGBoost, RF, LR, KNN | Os 4 melhores ficam a menos de 0,005 de AUC; o LightGBM é rápido | Menos interpretável (compensado com SHAP) |
@@ -358,9 +359,9 @@ Passos: Dockerfiles do backend e do mlops → `docker-compose` (teste local) →
 - **Se o Supabase falhar:** tudo para, exceto o treino. É o ponto único de falha assumido.
 - **Lacuna mais importante:** auditoria e papéis (P2, P3).
 - **Próximo passo e risco principal:** auditoria + leituras via backend, depois Docker e K8s, depois monitorização e
-  retreino. O risco principal é o modelo: ROC-AUC 0,73, precisão de 32%, treinado no Brasil em 2016 (P5, P6, P8). A
-  monitorização (secção 11) é a forma de o detetar em produção, e o retreino com dados locais a forma de o corrigir.
-  Mesmo assim, o modelo atual poupa cerca de 890 h de chamadas em 8 dias.
+  retreino. O risco principal é o modelo: ROC-AUC 0,73, precisão de cerca de 32%, treinado no Brasil em 2016 (P5, P6, P8).
+  A monitorização (secção 11) é a forma de o detetar em produção, e o retreino com dados locais a forma de o corrigir.
+  Mesmo assim, poupa cerca de 880 h de chamadas em 8 dias face a ligar a todos.
 
 ---
 
@@ -410,9 +411,11 @@ desempenho real. Para isso, cada previsão tem de gravar as features que usou (u
 
 ## 12. Antes da defesa
 
-- [ ] Correr o notebook (Restart & Run All) para gerar `mlops/results/models/`; sem isso o backend não arranca (P10)
+- [x] Correr o notebook para gerar `mlops/results/models/` (feito a 27/10 no PC do Samuel, com seed fixa; noutro PC, correr outra vez dá o mesmo modelo, P10)
+- [ ] Criar o `.env` na raiz (ver README, "Variáveis de ambiente") e correr backend + frontend uma vez antes da defesa
 - [ ] Criar 5 a 10 consultas na app para a lista de Previsões não estar vazia (P9), com pelo menos uma de risco alto
 - [ ] Capturas de ecrã: nova consulta com o resultado, lista de previsões, registo de presenças, `pytest` com 150 testes
 - [ ] Confirmar a região do projeto Supabase (Settings → General) para a pergunta do RGPD
-- [ ] Commit da correção do threshold (P7) e deste ficheiro, para o repositório estar atualizado como evidência
+- [x] Commit da correção do threshold (P7)
+- [ ] Commit final deste ficheiro e do README atualizado, e push/merge para o `main`
 - [ ] Ensaiar: 10 minutos, cada membro apresenta uma parte e sabe responder às perguntas da secção 10
