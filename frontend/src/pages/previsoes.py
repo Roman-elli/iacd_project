@@ -6,7 +6,6 @@ if "user_id" not in st.session_state:
     st.switch_page("app.py")
 
 api = st.session_state.api
-HIGH_RISK_THRESHOLD = 0.5
 MAX_ROWS = 500
 
 st.header("Previsões")
@@ -22,13 +21,14 @@ if len(period) != 2:
     st.stop()
 start, end = period
 
-counts = api.get_prediction_counts(start.isoformat(), end.isoformat(), only_pending, HIGH_RISK_THRESHOLD)
+counts = api.get_prediction_counts(start.isoformat(), end.isoformat(), only_pending)
 
 m1, m2, m3, m4 = st.columns(4)
 m1.metric("Consultas", counts["total"])
 m2.metric("Com previsão", counts["predicted"])
 m3.metric("Sem previsão", counts["total"] - counts["predicted"])
-m4.metric(f"Risco alto (≥ {HIGH_RISK_THRESHOLD:.0%})", counts["high_risk"])
+# Mesmo critério do aviso em "Nova consulta": o threshold do modelo, gravado com cada previsão
+m4.metric("Risco alto", counts["high_risk"])
 
 rows = (
     api.get_predictions(start.isoformat(), end.isoformat(), only_pending)

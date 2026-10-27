@@ -63,15 +63,18 @@ class APIClient:
     def get_predictions(self, start_date: str, end_date: str, only_pending: bool):
         return self._overview(start_date, end_date, only_pending)
 
-    def get_prediction_counts(self, start_date: str, end_date: str, only_pending: bool, high_risk_threshold: float) -> dict:
-        """Contagens feitas na BD (count='exact', head=True): não descarrega as linhas."""
+    def get_prediction_counts(self, start_date: str, end_date: str, only_pending: bool) -> dict:
+        """
+        Contagens feitas na BD (count='exact', head=True): não descarrega as linhas.
+        Risco alto = predicted_no_show, a decisão gravada pelo backend com o threshold do modelo (model_meta.json).
+        """
         def count():
             return self._overview(start_date, end_date, only_pending, "appointment_id", count="exact", head=True)
 
         return {
             "total": count().execute().count or 0,
             "predicted": count().not_.is_("probability", "null").execute().count or 0,
-            "high_risk": count().gte("probability", high_risk_threshold).execute().count or 0,
+            "high_risk": count().eq("predicted_no_show", True).execute().count or 0,
         }
 
     def create_appointment(self, patient_id: int, appointment_day: date, sms_received: bool,

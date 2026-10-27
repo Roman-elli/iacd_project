@@ -148,11 +148,15 @@ def test_registar_presenca_sem_consultas(monkeypatch):
 
 OVERVIEW = [
     {"appointment_id": 1, "appointment_day": "2016-05-02", "patient_id": 1, "gender": "F", "age": 30,
-     "neighbourhood": "CENTRO", "sms_received": True, "probability": 0.8, "model_name": "LightGBM_v1", "no_show": None},
+     "neighbourhood": "CENTRO", "sms_received": True, "probability": 0.8, "model_name": "LightGBM_v1",
+     "predicted_no_show": True, "no_show": None},
+    # Acima de 0,5 mas abaixo do threshold do modelo: não é risco alto
     {"appointment_id": 2, "appointment_day": "2016-05-03", "patient_id": 2, "gender": "M", "age": 50,
-     "neighbourhood": "CENTRO", "sms_received": False, "probability": 0.1, "model_name": "LightGBM_v1", "no_show": None},
+     "neighbourhood": "CENTRO", "sms_received": False, "probability": 0.55, "model_name": "LightGBM_v1",
+     "predicted_no_show": False, "no_show": None},
     {"appointment_id": 3, "appointment_day": "2016-05-04", "patient_id": 3, "gender": "F", "age": 70,
-     "neighbourhood": "CENTRO", "sms_received": False, "probability": None, "model_name": None, "no_show": None},
+     "neighbourhood": "CENTRO", "sms_received": False, "probability": None, "model_name": None,
+     "predicted_no_show": None, "no_show": None},
 ]
 
 
@@ -169,7 +173,7 @@ def test_previsoes_tabela_ordenada_por_probabilidade(previsoes_api):
     at = page("pages/previsoes.py", previsoes_api)
     assert not at.exception
     df = at.dataframe[0].value
-    assert df["probability"].tolist() == [0.8, 0.1]
+    assert df["probability"].tolist() == [0.8, 0.55]
 
 
 def test_previsoes_metricas(previsoes_api):
@@ -178,13 +182,13 @@ def test_previsoes_metricas(previsoes_api):
     assert metrics["Consultas"] == "3"
     assert metrics["Com previsão"] == "2"
     assert metrics["Sem previsão"] == "1"
-    assert metrics["Risco alto (≥ 50%)"] == "1"
+    assert metrics["Risco alto"] == "1"
 
 
 def test_previsoes_contagens_nao_descarregam_linhas(previsoes_api):
-    counts = previsoes_api.get_prediction_counts("2016-01-01", "2016-12-31", False, 0.5)
+    counts = previsoes_api.get_prediction_counts("2016-01-01", "2016-12-31", False)
     assert counts == {"total": 3, "predicted": 2, "high_risk": 1}
-    pending = previsoes_api.get_prediction_counts("2016-05-03", "2016-12-31", True, 0.5)
+    pending = previsoes_api.get_prediction_counts("2016-05-03", "2016-12-31", True)
     assert pending == {"total": 2, "predicted": 1, "high_risk": 0}
 
 
