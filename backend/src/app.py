@@ -1,0 +1,46 @@
+import os
+from flask import Flask
+from dotenv import load_dotenv
+from supabase import Client, create_client
+
+# 1. CARREGAR VARIÁVEIS ANTES DOS IMPORTS LOCAIS
+load_dotenv()
+
+# Só agora importamos os módulos, pois o .env já está na memória
+from core.ml_engine import MLEngine
+from api.v1_appointments import appointments_bp
+
+def create_app(db: Client | None = None):
+    """db permite passar outro cliente (ex.: nos testes); por omissão liga ao Supabase do .env."""
+    app = Flask(__name__)
+
+    # Cliente Supabase com a SECRET KEY: escreve sem RLS, por isso as rotas exigem login (api/auth.py)
+    if db is None:
+        supabase_url = os.environ.get("SUPABASE_URL")
+        supabase_key = os.environ.get("SUPABASE_SECRET_KEY")
+        if not supabase_url or not supabase_key:
+            raise RuntimeError("Faltam SUPABASE_URL e SUPABASE_SECRET_KEY no .env")
+        db = create_client(supabase_url, supabase_key)
+    app.extensions["supabase"] = db
+
+    # Pasta dos modelos (gerados pelo notebook de mlops). MODELS_DIR permite mudá-la (ex.: Docker)
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    models_dir = os.environ.get("MODELS_DIR", os.path.join(base_dir, "../mlops/results/models"))
+
+    # Inicializar o Motor de ML (Singleton)
+    MLEngine(models_dir=models_dir)
+
+    # Registar as rotas da API
+    app.register_blueprint(appointments_bp, url_prefix="/api/v1")
+
+    # Rota de segurança
+    @app.route("/health", methods=["GET"])
+    def health_check():
+        return {"status": "ok", "message": "API MLOps a funcionar perfeitamente!"}
+
+    return app
+
+if __name__ == "__main__":
+    app = create_app()
+    # Nunca ligar o debug em produção: o debugger do Werkzeug permite executar código remotamente
+    app.run(host="0.0.0.0", port=5000, debug=os.getenv("FLASK_DEBUG") == "1")
