@@ -83,9 +83,7 @@ drift" do exemplo 2 do professor (*Service Incident Risk Predictor*). Ver secç�
 
 ## 1. Princípio para a defesa
 
-Não é preciso ter o sistema todo implementado. O enunciado pede **a arquitetura proposta**, **evidência do que existe**
-e **as lacunas entre as duas**. O problema atual é outro: os documentos apresentam como feitas coisas que não existem
-(pods em Kubernetes, `audit_log`, métricas de 0,89) e como lacuna uma coisa que já está feita (JWT).
+Não é preciso ter o sistema todo implementado. O enunciado pede **a arquitetura proposta**, **evidência do que existe** e **as lacunas entre as duas**. O problema atual é outro: os documentos apresentam como feitas coisas que não existem (pods em Kubernetes, `audit_log`, métricas de 0,89) e como lacuna uma coisa que já está feita (JWT).
 
 | Implementado | Planeado (arquitetura alvo) |
 |---|---|
