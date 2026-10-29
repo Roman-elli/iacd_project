@@ -5,7 +5,6 @@ from datetime import date
 from typing import Tuple
 from dotenv import load_dotenv
 
-# Força o carregamento do .env logo aqui
 load_dotenv()
 
 class BackendError(Exception):
@@ -24,14 +23,10 @@ class APIClient:
         url = os.environ.get("SUPABASE_URL")
         key = os.environ.get("SUPABASE_KEY")
 
-        # Agora, se faltarem as chaves, ele avisa-nos logo qual é o problema!
         if not url or not key:
-            raise ValueError("⚠️ Faltam as chaves SUPABASE_URL e SUPABASE_KEY no ficheiro .env. Verifica se o ficheiro existe e tem os nomes corretos!")
+            raise ValueError("Faltam as chaves SUPABASE_URL e SUPABASE_KEY no ficheiro .env. Verifica se o ficheiro existe e tem os nomes corretos!")
 
         self.db: Client = create_client(url, key)
-        # http permite usar outro cliente (ex.: nos testes)
-        # 127.0.0.1 e não localhost: no Windows, localhost tenta primeiro IPv6 (::1), onde o Flask não escuta,
-        # e cada pedido demora mais 2 s
         self.http = http or httpx.Client(base_url=os.environ.get("BACKEND_URL", "http://127.0.0.1:5000"), timeout=30)
 
     def login(self, email, password):
@@ -115,7 +110,6 @@ class APIClient:
         except ValueError:
             body = {}
         message = body.get("error", "Erro inesperado do serviço de previsões.")
-        # Erros de validação: junta as mensagens do pydantic (ex.: data no passado)
         details = "; ".join(d["msg"] for d in body.get("details", []) if "msg" in d)
         return f"{message}: {details}" if details else message
 

@@ -3,10 +3,8 @@ from flask import Flask
 from dotenv import load_dotenv
 from supabase import Client, create_client
 
-# 1. CARREGAR VARIÁVEIS ANTES DOS IMPORTS LOCAIS
 load_dotenv()
 
-# Só agora importamos os módulos, pois o .env já está na memória
 from core.ml_engine import MLEngine
 from api.v1_appointments import appointments_bp
 

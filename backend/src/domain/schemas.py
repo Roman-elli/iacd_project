@@ -3,7 +3,7 @@ from typing import Optional
 from datetime import date, datetime, timezone
 
 class PatientData(BaseModel):
-    # Validações rigorosas: Idade entre 0 e 120, Deficiência entre 0 e 4
+    # Validações: Idade entre 0 e 120, Deficiência entre 0 e 4
     gender: str = Field(..., pattern="^[FM]$")
     age: int = Field(..., ge=0, le=120)
     neighbourhood: str = Field(..., min_length=1, max_length=100)

@@ -39,7 +39,7 @@ edited = st.data_editor(
         "no_show": st.column_config.CheckboxColumn("Faltou"),
         "appointment_id": st.column_config.NumberColumn("Consulta", format="%d"),
         "patient_id": st.column_config.NumberColumn("Paciente", format="%d"),
-        "probability": st.column_config.ProgressColumn("Prob. prevista", format="percent", min_value=0, max_value=1),
+        "probability": st.column_config.ProgressColumn("Risco previsto", format="%.2f", min_value=0, max_value=1),
     },
 )
 

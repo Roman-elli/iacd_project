@@ -1,7 +1,6 @@
 import streamlit as st
 import pandas as pd
 
-# Redirecionar se aceder diretamente à página sem login
 if "user_id" not in st.session_state:
     st.switch_page("app.py")
 
@@ -13,7 +12,7 @@ st.header("Previsões")
 first_day, last_day = api.get_date_bounds()
 col1, col2, col3 = st.columns([2, 2, 1])
 period = col1.date_input("Período", value=(first_day, last_day))
-min_prob = col2.slider("Probabilidade mínima de falta", 0.0, 1.0, 0.0, 0.05)
+min_prob = col2.slider("Pontuação de risco mínima", 0.0, 1.0, 0.0, 0.05)
 only_pending = col3.checkbox("Só consultas futuras")
 
 if len(period) != 2:
@@ -27,7 +26,6 @@ m1, m2, m3, m4 = st.columns(4)
 m1.metric("Consultas", counts["total"])
 m2.metric("Com previsão", counts["predicted"])
 m3.metric("Sem previsão", counts["total"] - counts["predicted"])
-# Mesmo critério do aviso em "Nova consulta": o threshold do modelo, gravado com cada previsão
 m4.metric("Risco alto", counts["high_risk"])
 
 rows = (
@@ -51,7 +49,7 @@ st.dataframe(
     column_config={
         "appointment_day": st.column_config.DateColumn("Dia da consulta"),
         "patient_id": st.column_config.NumberColumn("Paciente", format="%d"),
-        "probability": st.column_config.ProgressColumn("Prob. de faltar", format="percent", min_value=0, max_value=1),
+        "probability": st.column_config.ProgressColumn("Pontuação de risco", format="%.2f", min_value=0, max_value=1),
         "sms_received": st.column_config.CheckboxColumn("SMS"),
         "no_show": st.column_config.CheckboxColumn("Faltou"),
     },

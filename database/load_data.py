@@ -5,7 +5,6 @@ Uso:
     python database/load_data.py --reset    # apaga pacientes, consultas e previsões antes de carregar
 
 Precisa de DATABASE_URL no .env da raiz (connection string do Supabase, "Session pooler").
-A ligação é feita como dono das tabelas, por isso o RLS não bloqueia as escritas.
 """
 import argparse
 import os

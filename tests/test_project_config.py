@@ -13,8 +13,11 @@ def pinned_version(requirements: str, package: str) -> str:
     return re.search(rf"^{package}==([\d.]+)$", requirements, re.M).group(1)
 
 
-@pytest.mark.xfail(reason="Ficheiros de infraestrutura vazios: o projeto não é deployável com Docker")
-@pytest.mark.parametrize("path", ["backend/Dockerfile", "mlops/Dockerfile", "infra/docker-compose.yml"])
+@pytest.mark.parametrize("path", [
+    "backend/Dockerfile",
+    pytest.param("mlops/Dockerfile", marks=pytest.mark.xfail(reason="O treino só corre pelo notebook: falta um script para o contentor")),
+    "infra/docker-compose.yml",
+])
 def test_ficheiros_de_infra_nao_estao_vazios(path):
     assert (PROJECT_ROOT / path).read_text().strip()
 

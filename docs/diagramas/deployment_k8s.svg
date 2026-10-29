@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="640" viewBox="0 0 1400 640" font-family="Arial, Helvetica, sans-serif">
+<rect width="1400" height="640" fill="#ffffff"/>
+<rect x="200" y="40" width="900" height="580" rx="18" fill="#dcebfa" stroke="#3b5bdb" stroke-width="2"/>
+<rect x="20" y="150" width="150" height="62" rx="20" fill="#e2e8f0"/>
+<text x="95" y="177" font-size="15" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="middle">Utilizadores</text>
+<text x="95" y="198" font-size="13.5" fill="#1e293b" text-anchor="middle">(browser)</text>
+<polyline points="170,181 239,181" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="239.0,181.0 227.0,175.0 227.0,187.0" fill="#1e293b"/>
+<text x="95" y="232" font-size="13.5" fill="#1e293b" text-anchor="middle">HTTPS</text>
+<text x="1080" y="75" font-size="20" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="end">Cluster Kubernetes · alvo (planeado)</text>
+<polyline points="380,100 380,16 1265,16 1265,99" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="1265.0,99.0 1271.0,87.0 1259.0,87.0" fill="#1e293b"/>
+<text x="700" y="32" font-size="13.5" fill="#1e293b" text-anchor="start">login (Supabase Auth → JWT)</text>
+<rect x="240" y="100" width="280" height="150" rx="12" fill="#e6f7d9" stroke="#5cbf6e" stroke-width="2"/>
+<text x="258" y="128" font-size="17" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="start">Frontend</text>
+<text x="258" y="153" font-size="15" fill="#1e293b" text-anchor="start">Deployment · Streamlit</text>
+<text x="258" y="176" font-size="15" fill="#1e293b" text-anchor="start">Service + Ingress (HTTPS)</text>
+<rect x="258" y="200" width="60" height="32" rx="7" fill="#fff" stroke="#5cbf6e" stroke-width="1.5"/>
+<text x="288.0" y="221.0" font-size="14" fill="#1e293b" text-anchor="middle">pod</text>
+<rect x="570" y="100" width="500" height="150" rx="12" fill="#e6f7d9" stroke="#5cbf6e" stroke-width="2"/>
+<text x="588" y="128" font-size="17" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="start">Backend API</text>
+<text x="588" y="153" font-size="15" fill="#1e293b" text-anchor="start">Deployment · 2 réplicas · Flask + gunicorn</text>
+<text x="588" y="176" font-size="15" fill="#1e293b" text-anchor="start">Service interno (não exposto fora do cluster)</text>
+<rect x="588" y="200" width="70" height="32" rx="7" fill="#fff" stroke="#5cbf6e" stroke-width="1.5"/>
+<text x="623.0" y="221.0" font-size="14" fill="#1e293b" text-anchor="middle">pod 1</text>
+<rect x="668" y="200" width="70" height="32" rx="7" fill="#fff" stroke="#5cbf6e" stroke-width="1.5"/>
+<text x="703.0" y="221.0" font-size="14" fill="#1e293b" text-anchor="middle">pod 2</text>
+<text x="752" y="221" font-size="13.5" fill="#64748b" text-anchor="start" font-style="italic">se um cair, o outro responde</text>
+<polyline points="520,175 569,175" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="569.0,175.0 557.0,169.0 557.0,181.0" fill="#1e293b"/>
+<text x="526" y="166" font-size="13.5" fill="#1e293b" text-anchor="start">JWT</text>
+<rect x="240" y="290" width="400" height="80" rx="12" fill="#f1eee3" stroke="#cfc6a8" stroke-width="2"/>
+<text x="258" y="318" font-size="17" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="start">PersistentVolumeClaim · models/</text>
+<text x="258" y="345" font-size="15" fill="#1e293b" text-anchor="start">uma pasta por versão do modelo</text>
+<rect x="670" y="290" width="400" height="80" rx="12" fill="#f1eee3" stroke="#cfc6a8" stroke-width="2"/>
+<text x="688" y="318" font-size="17" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="start">Secret</text>
+<text x="688" y="345" font-size="15" fill="#1e293b" text-anchor="start">chaves do Supabase, fora das imagens e do git</text>
+<polyline points="600,250 600,289" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="600.0,289.0 606.0,277.0 594.0,277.0" fill="#1e293b"/>
+<text x="608" y="276" font-size="13.5" fill="#1e293b" text-anchor="start">lê o modelo no arranque</text>
+<rect x="240" y="420" width="190" height="120" rx="12" fill="#e6f7d9" stroke="#5cbf6e" stroke-width="2"/>
+<text x="256" y="448" font-size="17" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="start">Treino</text>
+<text x="256" y="474" font-size="14" fill="#1e293b" text-anchor="start">Job</text>
+<text x="256" y="500" font-size="14" fill="#334155" text-anchor="start">corre uma vez e termina</text>
+<rect x="450" y="420" width="190" height="120" rx="12" fill="#f4faef" stroke="#5cbf6e" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="466" y="448" font-size="17" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="start">Batch diário</text>
+<text x="466" y="474" font-size="14" fill="#1e293b" text-anchor="start">CronJob · diário, 6h</text>
+<text x="466" y="500" font-size="14" fill="#334155" text-anchor="start">reprevê as futuras</text>
+<rect x="660" y="420" width="190" height="120" rx="12" fill="#f4faef" stroke="#5cbf6e" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="676" y="448" font-size="17" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="start">Monitorização</text>
+<text x="676" y="474" font-size="14" fill="#1e293b" text-anchor="start">CronJob · diário</text>
+<text x="676" y="500" font-size="14" fill="#334155" text-anchor="start">métricas reais e drift</text>
+<rect x="870" y="420" width="200" height="120" rx="12" fill="#f4faef" stroke="#5cbf6e" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="886" y="448" font-size="17" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="start">Retreino</text>
+<text x="886" y="474" font-size="14" fill="#1e293b" text-anchor="start">CronJob · semanal</text>
+<text x="886" y="500" font-size="14" fill="#334155" text-anchor="start">grava versão nova no PVC</text>
+<text x="1055" y="474" font-size="1" fill="#1e293b" text-anchor="start"></text>
+<polyline points="335,420 335,371" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="335.0,371.0 329.0,383.0 341.0,383.0" fill="#1e293b"/>
+<text x="343" y="400" font-size="13.5" fill="#1e293b" text-anchor="start">escreve</text>
+<polyline points="545,420 545,371" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="545.0,371.0 539.0,383.0 551.0,383.0" fill="#1e293b"/>
+<text x="553" y="400" font-size="13.5" fill="#1e293b" text-anchor="start">lê</text>
+<text x="240" y="590" font-size="14" fill="#334155" text-anchor="start">Contínuo: o código já existe (falta o contentor)   ·   Tracejado: componente ainda por construir</text>
+<rect x="1150" y="100" width="230" height="320" rx="14" fill="#eef2f6" stroke="#94a3b8" stroke-width="2"/>
+<text x="1168" y="130" font-size="19" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="start">Supabase</text>
+<text x="1168" y="153" font-size="14" fill="#64748b" text-anchor="start" font-style="italic">externo, gerido</text>
+<text x="1168" y="190" font-size="15" fill="#1e293b" text-anchor="start">Postgres + Auth + RLS</text>
+<text x="1168" y="216" font-size="15" fill="#1e293b" text-anchor="start">backups incluídos</text>
+<text x="1168" y="242" font-size="15" fill="#1e293b" text-anchor="start">pacientes, consultas,</text>
+<text x="1168" y="268" font-size="15" fill="#1e293b" text-anchor="start">previsões</text>
+<text x="1168" y="294" font-size="15" fill="#1e293b" text-anchor="start">região: confirmar UE</text>
+<polyline points="1070,160 1149,160" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="1149.0,160.0 1137.0,154.0 1137.0,166.0" fill="#1e293b"/>
+<text x="1080" y="150" font-size="13.5" fill="#1e293b" text-anchor="start">HTTPS</text>
+<polyline points="1070,480 1110,480 1110,400 1149,400" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="7 5"/>
+<polygon points="1149.0,400.0 1137.0,394.0 1137.0,406.0" fill="#64748b"/>
+<rect x="1150" y="460" width="230" height="160" rx="14" fill="#fff8e1" stroke="#e9c46a" stroke-width="2"/>
+<text x="1168" y="490" font-size="16" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="start">Hoje (implementado)</text>
+<text x="1168" y="518" font-size="15" fill="#1e293b" text-anchor="start">backend e frontend:</text>
+<text x="1168" y="542" font-size="15" fill="#1e293b" text-anchor="start">2 processos locais</text>
+<text x="1168" y="566" font-size="15" fill="#1e293b" text-anchor="start">modelo: pasta local</text>
+<text x="1168" y="590" font-size="15" fill="#1e293b" text-anchor="start">Supabase: cloud</text>
+</svg>

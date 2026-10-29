@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="290" viewBox="0 0 1300 290" font-family="Arial, Helvetica, sans-serif">
+<rect width="1300" height="290" fill="#ffffff"/>
+<text x="20" y="26" font-size="18" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="start">Fluxo representativo: uma marcação, de ponta a ponta (medido: 0,6 s)</text>
+<rect x="20" y="48" width="188" height="118" rx="12" fill="#3178c6"/>
+<circle cx="42" cy="72" r="13" fill="#fff"/>
+<text x="42" y="77" font-size="14" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="middle">1</text>
+<text x="62" y="78" font-size="15.5" font-family="Arial" font-weight="700" fill="#fff" text-anchor="start">Marcar consulta</text>
+<text x="34" y="112" font-size="13.5" fill="#fff" text-anchor="start">a assistente indica</text>
+<text x="34" y="134" font-size="13.5" fill="#fff" text-anchor="start">o paciente 123 e o dia</text>
+<text x="114.0" y="190" font-size="13" fill="#64748b" text-anchor="middle" font-style="italic">R-01 · Frontend</text>
+<polyline points="208,107 231,107" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="231.0,107.0 219.0,101.0 219.0,113.0" fill="#1e293b"/>
+<rect x="232" y="48" width="188" height="118" rx="12" fill="#64b5f6"/>
+<circle cx="254" cy="72" r="13" fill="#fff"/>
+<text x="254" y="77" font-size="14" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="middle">2</text>
+<text x="274" y="78" font-size="15.5" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="start">Validar</text>
+<text x="246" y="112" font-size="13.5" fill="#1e293b" text-anchor="start">token JWT e dados</text>
+<text x="246" y="134" font-size="13.5" fill="#1e293b" text-anchor="start">(data passada → 400)</text>
+<text x="326.0" y="190" font-size="13" fill="#64748b" text-anchor="middle" font-style="italic">R-10 · Backend</text>
+<polyline points="420,107 443,107" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="443.0,107.0 431.0,101.0 431.0,113.0" fill="#1e293b"/>
+<rect x="444" y="48" width="188" height="118" rx="12" fill="#64b5f6"/>
+<circle cx="466" cy="72" r="13" fill="#fff"/>
+<text x="466" y="77" font-size="14" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="middle">3</text>
+<text x="486" y="78" font-size="15.5" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="start">Ler contexto</text>
+<text x="458" y="112" font-size="13.5" fill="#1e293b" text-anchor="start">histórico: 5 consultas,</text>
+<text x="458" y="134" font-size="13.5" fill="#1e293b" text-anchor="start">2 faltas · bairro</text>
+<text x="538.0" y="190" font-size="13" fill="#64748b" text-anchor="middle" font-style="italic">R-02 · Supabase</text>
+<polyline points="632,107 655,107" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="655.0,107.0 643.0,101.0 643.0,113.0" fill="#1e293b"/>
+<rect x="656" y="48" width="188" height="118" rx="12" fill="#64b5f6"/>
+<circle cx="678" cy="72" r="13" fill="#fff"/>
+<text x="678" y="77" font-size="14" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="middle">4</text>
+<text x="698" y="78" font-size="15.5" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="start">Prever</text>
+<text x="670" y="112" font-size="13.5" fill="#1e293b" text-anchor="start">19 features → 0,67</text>
+<text x="670" y="134" font-size="13.5" fill="#1e293b" text-anchor="start">≥ 0,57: risco alto</text>
+<text x="750.0" y="190" font-size="13" fill="#64748b" text-anchor="middle" font-style="italic">R-03 · Modelo</text>
+<polyline points="844,107 867,107" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="867.0,107.0 855.0,101.0 855.0,113.0" fill="#1e293b"/>
+<rect x="868" y="48" width="188" height="118" rx="12" fill="#64b5f6"/>
+<circle cx="890" cy="72" r="13" fill="#fff"/>
+<text x="890" y="77" font-size="14" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="middle">5</text>
+<text x="910" y="78" font-size="15.5" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="start">Gravar e mostrar</text>
+<text x="882" y="112" font-size="13.5" fill="#1e293b" text-anchor="start">paciente + consulta +</text>
+<text x="882" y="134" font-size="13.5" fill="#1e293b" text-anchor="start">previsão, 1 transação</text>
+<text x="962.0" y="190" font-size="13" fill="#64748b" text-anchor="middle" font-style="italic">NFR-04 · R-04</text>
+<polyline points="1056,107 1079,107" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="1079.0,107.0 1067.0,101.0 1067.0,113.0" fill="#1e293b"/>
+<rect x="1080" y="48" width="188" height="118" rx="12" fill="#3178c6"/>
+<circle cx="1102" cy="72" r="13" fill="#fff"/>
+<text x="1102" y="77" font-size="14" font-family="Arial" font-weight="700" fill="#1e293b" text-anchor="middle">6</text>
+<text x="1122" y="78" font-size="15.5" font-family="Arial" font-weight="700" fill="#fff" text-anchor="start">Registar presença</text>
+<text x="1094" y="112" font-size="13.5" fill="#fff" text-anchor="start">no dia da consulta:</text>
+<text x="1094" y="134" font-size="13.5" fill="#fff" text-anchor="start">veio / faltou</text>
+<text x="1174.0" y="190" font-size="13" fill="#64748b" text-anchor="middle" font-style="italic">R-07 · Frontend</text>
+<polyline points="1174.0,200 1174.0,240 538.0,240 538.0,201" fill="none" stroke="#2f855a" stroke-width="2" stroke-dasharray="7 5"/>
+<polygon points="538.0,201.0 532.0,213.0 544.0,213.0" fill="#2f855a"/>
+<text x="856.0" y="264" font-size="14" fill="#2f855a" text-anchor="middle" font-style="italic">a falta registada entra no histórico da próxima previsão (sem retreinar)</text>
+</svg>

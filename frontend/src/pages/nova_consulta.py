@@ -9,15 +9,13 @@ if "user_id" not in st.session_state:
 api = st.session_state.api
 
 st.header("Nova consulta")
-st.caption("A probabilidade de falta é calculada pelo modelo no momento da marcação.")
+st.caption("A pontuação de risco de falta é calculada pelo modelo no momento da marcação.")
 
 is_new_patient = st.toggle("Paciente novo")
 
 with st.form("new_appointment", clear_on_submit=True):
-    # strip() uma única vez: o mesmo valor é usado no paciente e na consulta
     patient_id = st.text_input("Número do paciente").strip()
 
-    # None se não for paciente novo (o backend usa os dados que já tem)
     patient_data = None
 
     if is_new_patient:
@@ -72,6 +70,6 @@ if submitted:
         st.stop()
 
     st.success(f"Consulta n.º {result['appointment_id']} criada.")
-    st.metric("Probabilidade de faltar", f"{result['probability']:.0%}")
+    st.metric("Pontuação de risco", f"{result['probability']:.2f}")
     if result["predicted_no_show"]:
         st.warning("Risco alto de falta: considera ligar ao paciente a confirmar a consulta.")

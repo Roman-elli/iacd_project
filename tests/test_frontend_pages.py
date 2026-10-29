@@ -54,7 +54,7 @@ def test_nova_consulta_paciente_existente_mostra_a_previsao():
     api = RecordingApi(probability=0.3)
     at = submit_new_appointment(page("pages/nova_consulta.py", api), "123")
     assert not at.exception and at.success[0].value == "Consulta n.º 1001 criada."
-    assert at.metric[0].value == "30%"
+    assert at.metric[0].value == "0.30"
     assert len(at.warning) == 0
     call = api.calls[0]
     assert (call["patient_id"], call["patient_data"], call["appointment_day"]) == (123, None, date.today())
@@ -62,7 +62,7 @@ def test_nova_consulta_paciente_existente_mostra_a_previsao():
 
 def test_nova_consulta_risco_alto_mostra_aviso():
     at = submit_new_appointment(page("pages/nova_consulta.py", RecordingApi(probability=0.8)), "123")
-    assert at.metric[0].value == "80%"
+    assert at.metric[0].value == "0.80"
     assert "Risco alto" in at.warning[0].value
 
 

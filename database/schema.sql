@@ -1,6 +1,3 @@
--- Esquema base para o projeto de previsão de faltas (no-show) a consultas.
--- Pode ser executado várias vezes: cria o que falta e atualiza vistas, funções e políticas.
-
 -- Perfis dos funcionários que fazem login.
 -- Email e password ficam em auth.users, geridos pelo Supabase Auth.
 CREATE TABLE IF NOT EXISTS profiles (

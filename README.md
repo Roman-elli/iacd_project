@@ -1,6 +1,6 @@
 # Previsão de Faltas a Consultas
 
-Sistema que estima a probabilidade de um paciente faltar a uma consulta médica (*no-show*), para que a equipa possa concentrar lembretes e confirmações nos casos de maior risco.
+Sistema que dá uma pontuação de risco de um paciente faltar a uma consulta médica (*no-show*), para que a equipa possa concentrar lembretes e confirmações nos casos de maior risco.
 
 O modelo é treinado com o dataset público [Medical Appointment No Shows](https://www.kaggle.com/datasets/joniarroba/noshowappointments)
 (~110 mil consultas em Vitória, Brasil, 2016). Na aplicação, os funcionários fazem login, marcam consultas e consultam as previsões.
@@ -23,7 +23,7 @@ flowchart LR
 | **MLOps** | [mlops/](mlops/) | Limpa os dados, cria features, otimiza 5 modelos com Optuna, avalia-os e exporta o escolhido (LightGBM) para `mlops/results/models/`. |
 | **Backend** | [backend/](backend/) | API Flask. Valida o pedido, autentica o utilizador, calcula as features, chama o modelo e grava paciente, consulta e previsão numa só transação. |
 | **Base de dados** | [database/](database/) | Schema do Supabase (tabelas, vistas, função transacional, RLS) e script de carga do CSV. |
-| **Frontend** | [frontend/](frontend/) | App Streamlit: login; nova consulta (via backend, mostra logo a probabilidade); lista de previsões com filtros e exportação CSV; registo de presenças. |
+| **Frontend** | [frontend/](frontend/) | App Streamlit: login; nova consulta (via backend, mostra logo a pontuação de risco); lista de previsões com filtros e exportação CSV; registo de presenças. |
 | **Testes** | [tests/](tests/) | Testes unitários e de contrato entre as partes (ver [Testes](#testes)). |
 
 ### Como é feita uma previsão
@@ -32,10 +32,10 @@ flowchart LR
 2. O backend valida o token ([api/auth.py](backend/src/api/auth.py)) e os dados ([domain/schemas.py](backend/src/domain/schemas.py)).
 3. Vai buscar à BD o paciente, o histórico de presenças (só consultas que já aconteceram) e as estatísticas de faltas
    por bairro (vista `neighbourhood_stats`).
-4. Constrói as mesmas 19 features do treino ([core/features.py](backend/src/core/features.py)) e calcula a probabilidade
-   ([core/ml_engine.py](backend/src/core/ml_engine.py)).
+4. Constrói as mesmas 19 features do treino ([core/features.py](backend/src/core/features.py)) e calcula a pontuação
+   de risco ([core/ml_engine.py](backend/src/core/ml_engine.py)).
 5. Grava tudo com a função `create_appointment_with_prediction`: ou fica tudo gravado, ou nada.
-6. O frontend mostra a probabilidade e, se for alta, sugere confirmar a consulta com o paciente.
+6. O frontend mostra a pontuação e, se passar o threshold do modelo, sugere confirmar a consulta com o paciente.
 
 Depois da consulta, a página **Registar presença** grava quem faltou (`no_show`). Esses registos alimentam o histórico
 dos pacientes e o risco dos bairros usados nas previsões seguintes.
@@ -73,7 +73,8 @@ ainda não tinha acontecido quando a consulta foi marcada.
 **Threshold pelo custo.** O threshold é o que maximiza os minutos poupados nas previsões de validação: cada paciente
 sinalizado custa uma chamada de 3 min e cada falta sinalizada é evitada em 40% dos casos, recuperando 30 min de consulta
 (parâmetros em [config.py](mlops/src/config.py), os mesmos da simulação de impacto). Os modelos usam pesos balanceados,
-por isso as probabilidades não estão calibradas: o threshold é escolhido nos dados e não fixado em 0,5.
+por isso as probabilidades não estão calibradas: o threshold é escolhido nos dados e não fixado em 0,5, e a app
+mostra o valor como "pontuação de risco" e não como percentagem.
 
 **Modelo final.** O escolhido (LightGBM) é treinado de novo com todos os dados e exportado. O SHAP e a simulação de
 impacto usam a versão treinada só no treino, avaliada nos dias de teste.
@@ -84,13 +85,15 @@ Execução completa do notebook (5 modelos × 30 trials). Precisão, recall e F1
 
 | Modelo | ROC-AUC walk-forward | Threshold | ROC-AUC teste | Precisão | Recall | F1 |
 |---|---|---|---|---|---|---|
-| LightGBM (exportado) | 0,732 ± 0,011 | 0,58 | 0,733 | 0,320 | 0,575 | 0,411 |
-| XGBoost | 0,732 ± 0,011 | 0,56 | 0,732 | 0,305 | 0,678 | 0,420 |
-| RandomForest | 0,730 ± 0,010 | 0,57 | 0,730 | 0,311 | 0,633 | 0,417 |
+| LightGBM (exportado) | 0,732 ± 0,010 | 0,57 | 0,732 | 0,313 | 0,600 | 0,411 |
+| XGBoost | 0,731 ± 0,011 | 0,60 | 0,732 | 0,323 | 0,540 | 0,404 |
+| RandomForest | 0,730 ± 0,010 | 0,55 | 0,731 | 0,302 | 0,704 | 0,422 |
 | LogisticRegression | 0,733 ± 0,010 | 0,59 | 0,728 | 0,304 | 0,663 | 0,417 |
-| KNN | 0,697 ± 0,011 | 0,23 | 0,698 | 0,290 | 0,620 | 0,395 |
+| KNN | 0,697 ± 0,011 | 0,23 | 0,698 | 0,289 | 0,620 | 0,395 |
 
-O Optuna usa uma seed fixa (`TPESampler(seed=42)`): correr o notebook outra vez dá exatamente estes números.
+Números da execução de 28/10 (`mlops/results/models_evaluation_results.csv`, que não vai para o git; os do modelo
+exportado ficam também em `model_meta.json`). O Optuna usa uma seed fixa
+(`TPESampler(seed=42)`): com o mesmo código e os mesmos dados, correr o notebook outra vez dá estes números.
 
 Os quatro melhores modelos ficam a menos de 0,005 de AUC uns dos outros. Com a metodologia anterior (split aleatório e
 fuga de informação no histórico) o LightGBM tinha 0,749: a diferença é otimismo da avaliação, não perda de qualidade.
@@ -99,12 +102,14 @@ Simulação de impacto nos 8 dias de teste (26 450 consultas, 4 882 faltas), com
 
 | | Sem modelo | Com modelo |
 |---|---|---|
-| Chamadas de confirmação | 1 322 h (ligar a todos) | 439 h (só alto risco) |
-| Horas de consulta vazias | 2 441 h | 1 880 h (cerca de 1 120 faltas evitadas) |
+| Chamadas de confirmação | 1 322 h (ligar a todos) | 469 h (só alto risco) |
+| Horas de consulta vazias | 2 441 h | 1 855 h (cerca de 1 170 faltas evitadas) |
 
 ## Estrutura do repositório
 
 ```
+backend/
+  Dockerfile              imagem da API (gunicorn; o modelo entra por volume)
 backend/src/
   app.py                  create_app(): cliente Supabase, MLEngine e rotas
   api/auth.py             require_auth: valida o token de sessão
@@ -115,6 +120,8 @@ backend/src/
 database/
   schema.sql              tabelas, vistas, função transacional e RLS (pode correr várias vezes)
   load_data.py            carrega mlops/data/processed_appointments.csv para a BD
+frontend/
+  Dockerfile              imagem do Streamlit
 frontend/src/
   app.py                  login e página inicial
   api_client.py           leituras e presenças no Supabase; criação de consultas no backend
@@ -126,7 +133,7 @@ mlops/
   src/                    config, pipeline (limpeza), train (features, avaliação temporal, exportação), analyze
   results/                modelos e gráficos gerados (não vão para o git)
 tests/                    pytest
-infra/                    docker-compose (por fazer)
+infra/docker-compose.yml  backend + frontend em contentores
 ```
 
 ## Estado do projeto
@@ -139,15 +146,16 @@ infra/                    docker-compose (por fazer)
 | 2. Contrato treino ↔ API | A API calcula as 19 features do treino; artefacto único (`model.pkl`) com metadados; modelo final treinado com 100% dos dados; versões do scikit-learn e LightGBM fixadas iguais; risco dos bairros suavizado. |
 | 3. Base de dados | Função transacional `create_appointment_with_prediction`; vista `neighbourhood_stats`; permissão para registar presenças (só a coluna `no_show`, só em consultas passadas); schema reexecutável. |
 | 4. Backend | Autenticação com o token do Supabase (`created_by` vem do token); validação completa dos pedidos; erros 400 / 401 / 404 / 409 sem expor detalhes internos; risco do bairro calculado na BD; Supabase atualizado para 2.33 (aceita as chaves `sb_secret_` / `sb_publishable_`). |
-| 5. Frontend ligado ao backend | "Nova consulta" chama a API e mostra a probabilidade; nova página "Registar presença"; o frontend deixou de poder inserir pacientes e consultas diretamente (só o backend cria); erros de rede tratados no login e nas chamadas à API. |
+| 5. Frontend ligado ao backend | "Nova consulta" chama a API e mostra a pontuação de risco; nova página "Registar presença"; o frontend deixou de poder inserir pacientes e consultas diretamente (só o backend cria); erros de rede tratados no login e nas chamadas à API. |
 | 6. Retreino sem fuga de informação | Histórico e risco do bairro só com consultas anteriores à marcação (iguais aos da API); avaliação temporal (teste nos últimos dias, Optuna e walk-forward só no treino); pré-processador dentro do `Pipeline`; threshold escolhido pelo custo; SHAP e simulação de impacto em dias futuros. Ver [Metodologia de ML](#metodologia-de-ml). |
+| 7. Contentores | Dockerfile do backend (gunicorn, modelo montado por volume só de leitura); `docker-compose` com backend e frontend; cada serviço recebe só as chaves de que precisa; o backend não tem porta aberta para fora, só o frontend lhe chega. |
 
 ### Planeado
 
 | Fase | Resumo |
 |---|---|
-| 7. Infraestrutura | Dockerfiles do backend e do mlops, `docker-compose`, modelo versionado. |
-| 8. Retreino periódico (opcional) | Treinar com os dados da BD, avaliar no mês mais recente e só promover se for melhor. |
+| 8. Infraestrutura | Script de treino para o contentor do mlops (hoje só pelo notebook), Kubernetes, modelo versionado. |
+| 9. Retreino periódico (opcional) | Treinar com os dados da BD, avaliar no mês mais recente e só promover se for melhor. |
 
 Os testes marcados com `xfail` documentam o que falta: correr `pytest -ra` lista-os com o motivo.
 
@@ -180,7 +188,7 @@ Criar um `.env` na raiz (não vai para o git):
 | `SUPABASE_SECRET_KEY` | backend | Secret key (`sb_secret_...`). Nunca a pôr no frontend. |
 | `BACKEND_URL` | frontend (opcional) | URL da API; por omissão `http://127.0.0.1:5000` (no Windows, `localhost` acrescenta 2 s a cada pedido) |
 | `DATABASE_URL` | `load_data.py` | Connection string do Postgres (Supabase → Connect → Session pooler) |
-| `MODELS_DIR` | backend (opcional) | Pasta dos artefactos; por omissão `mlops/results/models` |
+| `MODELS_DIR` | backend (opcional) | Pasta dos artefactos; por omissão `mlops/results/models` (no Docker, `/models`) |
 | `FLASK_DEBUG` | backend (opcional) | `1` para modo debug em desenvolvimento |
 
 ### 4. Base de dados
@@ -204,6 +212,22 @@ Em dois terminais (o frontend precisa da API para criar consultas):
 uv run python backend/src/app.py               # API em http://localhost:5000
 uv run streamlit run frontend/src/app.py       # App em http://localhost:8501
 ```
+
+### 7. Arrancar com Docker (alternativa ao passo 6)
+
+Precisa do Docker Desktop a correr, do `.env` (passo 3) e do modelo treinado (passo 5): os artefactos não estão nas
+imagens, entram por um volume.
+
+```bash
+docker compose --env-file .env -f infra/docker-compose.yml up --build    # App em http://localhost:8501
+docker compose -f infra/docker-compose.yml down                          # parar
+```
+
+- O `--env-file .env` é necessário porque o compose está em `infra/` e, sem ele, procura o `.env` nessa pasta.
+- O frontend chega ao backend pela rede interna do compose (`http://backend:5000`). O backend não tem porta aberta para
+  fora; para o testar diretamente, acrescentar `ports: ["5000:5000"]` ao serviço `backend`.
+- O frontend só arranca depois de o `/health` do backend responder, ou seja, com o modelo já carregado.
+- Depois de retreinar, basta `docker compose ... restart backend`: a imagem não muda.
 
 ### Testes
 
