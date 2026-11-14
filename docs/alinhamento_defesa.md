@@ -39,10 +39,8 @@ Guião da apresentação: [guiao_defesa.md](guiao_defesa.md).
 
 ### Canvas (falta pouco)
 
-- [ ] **G** ainda tem o texto antigo ("o pipeline… rotina diária" é falso). Texto novo no anexo B
 - [ ] **H:** acrescentar o risco do modelo: treinado no Brasil em 2016, *concept drift*, pontuação não calibrada
 - [ ] **I:** cada ação com responsável e evidência esperada (o template pede as duas)
-- [ ] Exportar para **PDF**
 
 ### Antes da defesa
 

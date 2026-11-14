@@ -137,13 +137,13 @@ número de paciente novo em cada tentativa: um número repetido dá 409.
 | Pergunta provável | Quem | Backup |
 |---|---|---|
 | Onde estão os dados? | B | B1 |
-| Como provam quem viu o quê? | C | B2 (proposta) |
-| Como fica no Kubernetes? | B | B3 |
-| Porque Flask / Supabase / Streamlit? | C | B4 |
-| O modelo é bom o suficiente? | C | B5 |
-| Como evitam a fuga de informação? | A | B6 |
-| E se este componente falhar? | B | B7 |
-| Como funciona o login? | A | B8 |
+| Como provam quem viu o quê? | C | Sem backup: é planeado (registo no backend, porque o Postgres não tem triggers em leituras) |
+| Como fica no Kubernetes? | B | Slide 4 |
+| Porque Flask / Supabase / Streamlit? | C | B2 |
+| O modelo é bom o suficiente? | C | B3 |
+| Como evitam a fuga de informação? | A | B4 |
+| E se este componente falhar? | B | B5 |
+| Como funciona o login? | A | B6 |
 
 As respostas curtas estão no [alinhamento_defesa.md](alinhamento_defesa.md), secção 3.
 
