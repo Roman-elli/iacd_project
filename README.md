@@ -20,7 +20,7 @@ flowchart LR
 
 | Componente | Pasta | O que faz |
 |---|---|---|
-| **MLOps** | [mlops/](mlops/) | Limpa os dados, cria features, otimiza 5 modelos com Optuna, avalia-os e exporta o escolhido (LightGBM) para `mlops/results/models/`. |
+| **MLOps** | [mlops/](mlops/) | Limpa os dados, cria features, otimiza 5 modelos com Optuna, avalia-os e exporta o escolhido (LightGBM) para `mlops/results/models/`. Corre pelo notebook ou por `python -m src.run_training` (também em Docker) e regista cada treino no MLflow. |
 | **Backend** | [backend/](backend/) | API Flask. Valida o pedido, autentica o utilizador, calcula as features, chama o modelo e grava paciente, consulta e previsão numa só transação. |
 | **Base de dados** | [database/](database/) | Schema do Supabase (tabelas, vistas, função transacional, RLS) e script de carga do CSV. |
 | **Frontend** | [frontend/](frontend/) | App Streamlit: login; nova consulta (via backend, mostra logo a pontuação de risco); lista de previsões com filtros e exportação CSV; registo de presenças. |
@@ -42,7 +42,7 @@ dos pacientes e o risco dos bairros usados nas previsões seguintes.
 
 ### Contrato entre o treino e a API
 
-O notebook exporta, com `save_artifacts` ([mlops/src/train.py](mlops/src/train.py)):
+O notebook e o script de treino exportam, com `save_artifacts` ([mlops/src/train.py](mlops/src/train.py)):
 
 | Ficheiro | Conteúdo |
 |---|---|
@@ -127,13 +127,16 @@ frontend/src/
   api_client.py           leituras e presenças no Supabase; criação de consultas no backend
   pages/                  nova_consulta.py, previsoes.py, registar_presenca.py
 mlops/
+  Dockerfile              imagem do treino (python -m src.run_training)
   assets/                 dataset original
   data/                   dataset processado
-  notebooks/note.ipynb    pipeline completo: dados → treino → avaliação → exportação → SHAP → impacto
-  src/                    config, pipeline (limpeza), train (features, avaliação temporal, exportação), analyze
-  results/                modelos e gráficos gerados (não vão para o git)
+  notebooks/note.ipynb    dados → features → treino e exportação (run_experiment) → SHAP → impacto
+  src/                    config, pipeline (limpeza), train (features, avaliação temporal, exportação), analyze,
+                          run_training (script e run_experiment), tracking (MLflow)
+  results/                modelos, gráficos e base do MLflow gerados (não vão para o git)
 tests/                    pytest
-infra/docker-compose.yml  backend + frontend em contentores
+infra/docker-compose.yml  backend + frontend em contentores; com --profile train, também mlflow + mlops
+infra/mlflow/Dockerfile   servidor MLflow
 ```
 
 ## Estado do projeto
@@ -149,13 +152,14 @@ infra/docker-compose.yml  backend + frontend em contentores
 | 5. Frontend ligado ao backend | "Nova consulta" chama a API e mostra a pontuação de risco; nova página "Registar presença"; o frontend deixou de poder inserir pacientes e consultas diretamente (só o backend cria); erros de rede tratados no login e nas chamadas à API. |
 | 6. Retreino sem fuga de informação | Histórico e risco do bairro só com consultas anteriores à marcação (iguais aos da API); avaliação temporal (teste nos últimos dias, Optuna e walk-forward só no treino); pré-processador dentro do `Pipeline`; threshold escolhido pelo custo; SHAP e simulação de impacto em dias futuros. Ver [Metodologia de ML](#metodologia-de-ml). |
 | 7. Contentores | Dockerfile do backend (gunicorn, modelo montado por volume só de leitura); `docker-compose` com backend e frontend; cada serviço recebe só as chaves de que precisa; o backend não tem porta aberta para fora, só o frontend lhe chega. |
+| 8. Treino reprodutível e MLflow | Script de treino (`python -m src.run_training`) partilhado com o notebook; Dockerfile do mlops; servidor MLflow no compose; cada treino regista parâmetros, métricas e artefactos; modelo versionado no registry (`candidate` / `production`); o backend pode carregá-lo do registry. |
 
 ### Planeado
 
 | Fase | Resumo |
 |---|---|
-| 8. Infraestrutura | Script de treino para o contentor do mlops (hoje só pelo notebook), Kubernetes, modelo versionado. |
-| 9. Retreino periódico (opcional) | Treinar com os dados da BD, avaliar no mês mais recente e só promover se for melhor. |
+| 9. Kubernetes | Manifestos de deployment (ver [diagrama](docs/diagramas/deployment_k8s.png)); o MLflow com Postgres e armazenamento de artefactos em vez de SQLite e disco. |
+| 10. Retreino periódico (opcional) | Treinar com os dados da BD, avaliar no mês mais recente e só promover se for melhor. |
 
 Os testes marcados com `xfail` documentam o que falta: correr `pytest -ra` lista-os com o motivo.
 
@@ -174,8 +178,10 @@ Um só ambiente serve para todas as partes:
 ```bash
 uv venv --python 3.12
 uv pip install -r backend/requirements.txt -r frontend/requirements.txt \
-               -r mlops/requirements.txt -r database/requirements.txt -r tests/requirements.txt
+               -r mlops/requirements-notebook.txt -r database/requirements.txt -r tests/requirements.txt
 ```
+
+O `mlops/requirements-notebook.txt` inclui o `mlops/requirements.txt` (treino) mais o Jupyter e o SHAP.
 
 ### 3. Variáveis de ambiente
 
@@ -189,6 +195,8 @@ Criar um `.env` na raiz (não vai para o git):
 | `BACKEND_URL` | frontend (opcional) | URL da API; por omissão `http://127.0.0.1:5000` (no Windows, `localhost` acrescenta 2 s a cada pedido) |
 | `DATABASE_URL` | `load_data.py` | Connection string do Postgres (Supabase → Connect → Session pooler) |
 | `MODELS_DIR` | backend (opcional) | Pasta dos artefactos; por omissão `mlops/results/models` (no Docker, `/models`) |
+| `MLFLOW_TRACKING_URI` | mlops, backend (opcional) | Servidor MLflow. No mlops, sem ele regista em `mlops/results/mlflow.db`. No backend, se estiver definido, o modelo vem do registry (alias `production`) em vez de `MODELS_DIR` |
+| `BACKEND_MLFLOW_URI` | docker compose (opcional) | Valor que o compose passa ao backend como `MLFLOW_TRACKING_URI` (ver [passo 8](#8-treinar-com-docker-e-mlflow)) |
 | `FLASK_DEBUG` | backend (opcional) | `1` para modo debug em desenvolvimento |
 
 ### 4. Base de dados
@@ -200,9 +208,23 @@ Criar um `.env` na raiz (não vai para o git):
 
 ### 5. Treinar o modelo
 
-Abrir [mlops/notebooks/note.ipynb](mlops/notebooks/note.ipynb) com o kernel do `.venv` e fazer **Restart & Run All**.
+Pela linha de comandos (a partir de `mlops/`), ou no contentor ([passo 8](#8-treinar-com-docker-e-mlflow)):
+
+```bash
+cd mlops
+uv run python -m src.run_training                                     # 5 modelos × 30 trials
+uv run python -m src.run_training --models LogisticRegression --n-trials 5   # teste rápido
+uv run python -m src.run_training --export-model auto --promote       # exporta o de maior ROC-AUC walk-forward
+```
+
+Ou abrir [mlops/notebooks/note.ipynb](mlops/notebooks/note.ipynb) com o kernel do `.venv` e fazer **Restart & Run All**
+(chama a mesma função, `run_experiment`, e acrescenta o SHAP e a simulação de impacto).
 Os artefactos ficam em `mlops/results/models/`. O treino completo (5 modelos × 30 trials do Optuna + validação
 walk-forward) demora alguns minutos.
+
+O modelo exportado é o `EXPORT_MODEL` de [config.py](mlops/src/config.py) (LightGBM); `auto` escolhe o de maior ROC-AUC
+na validação walk-forward (nunca o do teste). Cada treino fica registado no MLflow: em `MLFLOW_TRACKING_URI`, ou, sem ele,
+em `mlops/results/mlflow.db` (para ver: `uv run mlflow ui --backend-store-uri sqlite:///mlops/results/mlflow.db`).
 
 ### 6. Arrancar
 
@@ -228,6 +250,31 @@ docker compose -f infra/docker-compose.yml down                          # parar
   fora; para o testar diretamente, acrescentar `ports: ["5000:5000"]` ao serviço `backend`.
 - O frontend só arranca depois de o `/health` do backend responder, ou seja, com o modelo já carregado.
 - Depois de retreinar, basta `docker compose ... restart backend`: a imagem não muda.
+
+### 8. Treinar com Docker e MLflow
+
+O treino corre num contentor (`mlops`) e regista tudo num servidor MLflow (`mlflow`), ambos no *profile* `train`
+do compose, por isso não arrancam com o `up` normal. Precisa do Docker Desktop (sem `.env`, o compose avisa que `SUPABASE_*` não estão definidas; é só um aviso, o treino não as usa).
+
+```bash
+docker compose -f infra/docker-compose.yml --profile train up -d mlflow            # UI em http://localhost:5001
+docker compose -f infra/docker-compose.yml --profile train run --rm mlops          # treino completo
+docker compose -f infra/docker-compose.yml --profile train run --rm mlops --models LightGBM --n-trials 10 --promote
+docker compose -f infra/docker-compose.yml --profile train down                    # parar (o histórico fica no volume)
+```
+
+- Os argumentos do script são os do [run_training.py](mlops/src/run_training.py) (`--help` lista-os). Os artefactos da API
+  ficam também em `mlops/results/models/`, a pasta que o backend monta, por isso `restart backend` continua a bastar.
+- Cada treino cria no MLflow um run `training` com os parâmetros, o `n_rows`, os dias de treino e de teste e o commit do
+  git, e um run filho por modelo (hiperparâmetros, ROC-AUC walk-forward, métricas de teste, threshold e matriz de confusão).
+- A nova versão do modelo `no-show-predictor` fica com o alias `candidate`. Só passa a `production` com `--promote`
+  (ou se ainda não existir nenhuma versão em produção).
+- **Backend a ler do registry (opcional):** definir `BACKEND_MLFLOW_URI=http://mlflow:5000` no `.env` e arrancar com
+  `--profile train` (para o `mlflow` estar de pé). O backend descarrega a versão com o alias `production` no arranque
+  (`MLFLOW_MODEL_NAME` e `MLFLOW_MODEL_ALIAS` mudam o nome e o alias); depois de promover outra versão, `restart backend`.
+  Sem `BACKEND_MLFLOW_URI`, usa o volume como até aqui.
+- O servidor MLflow só aceita pedidos cujo `Host` esteja em `--allowed-hosts` ([infra/mlflow/Dockerfile](infra/mlflow/Dockerfile));
+  se mudarem os nomes ou as portas no compose, atualizem-no (o erro é um 403).
 
 ### Testes
 

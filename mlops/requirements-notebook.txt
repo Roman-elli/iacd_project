@@ -1,0 +1,4 @@
+# Extra para correr o notebook (o treino por linha de comandos e o contentor só precisam de requirements.txt)
+-r requirements.txt
+shap>=0.45
+jupyter

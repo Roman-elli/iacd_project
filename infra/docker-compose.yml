@@ -4,6 +4,8 @@ services:
     environment:
       SUPABASE_URL: ${SUPABASE_URL}
       SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
+      # Vazio (por omissão): o modelo vem do volume abaixo. Com http://mlflow:5000: vem do registry (alias production)
+      MLFLOW_TRACKING_URI: ${BACKEND_MLFLOW_URI:-}
     volumes:
       - ../mlops/results/models:/models:ro
     healthcheck:
@@ -22,3 +24,31 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+
+  # Treino (profile "train": não arranca com o "up" normal). Ver "Treinar com Docker" no README.
+  mlflow:
+    profiles: ["train"]
+    build: ./mlflow
+    ports:
+      - "5001:5000"   # UI em http://localhost:5001 (no macOS a porta 5000 já é usada pelo AirPlay)
+    volumes:
+      - mlflow-data:/mlflow
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 10s
+      retries: 5
+
+  mlops:
+    profiles: ["train"]
+    build: ../mlops
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    volumes:
+      - ../mlops/assets:/app/assets:ro
+      - ../mlops/results:/app/results   # os artefactos da API ficam em results/models, que o backend monta
+    depends_on:
+      mlflow:
+        condition: service_healthy
+
+volumes:
+  mlflow-data:

@@ -48,6 +48,14 @@ N_TIME_FOLDS = 4
 
 OPTUNA_TRAIN_STEPS = 30
 
+# Modelo exportado para a API. Por omissão o LightGBM (o SHAP do notebook explica árvores); 'auto' escolhe o de
+# maior ROC-AUC médio na validação walk-forward (nunca o do teste). Também aceita o nome de um dos 'modelos'
+EXPORT_MODEL = 'LightGBM'
+
+# MLflow: nome da experiência e do modelo no registry (o servidor vem de MLFLOW_TRACKING_URI)
+MLFLOW_EXPERIMENT = 'no-show-prediction'
+MLFLOW_MODEL_NAME = 'no-show-predictor'
+
 # Intervalos das features categóricas. O backend tem uma cópia em backend/src/core/features.py
 # (tests/test_backend_features.py garante que são iguais).
 AGE_BINS = [-1, 12, 25, 45, 65, 120]
