@@ -1,0 +1,18 @@
+FROM python:3.12-slim
+
+# O LightGBM e o XGBoost precisam da biblioteca OpenMP, que a imagem slim não traz
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Construída a partir da raiz do repositório (infra/docker-compose.yml), para incluir o pacote shared/
+WORKDIR /app
+COPY mlops/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY shared/ /shared/
+RUN pip install --no-cache-dir /shared
+
+COPY mlops/src/ src/
+
+# O dataset (assets/) e a pasta de resultados (results/) entram por volume; o servidor MLflow vem de MLFLOW_TRACKING_URI.
+# Argumentos extra: docker compose run mlops --models LightGBM --n-trials 10 --promote
+ENTRYPOINT ["python", "-m", "src.run_training"]

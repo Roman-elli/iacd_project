@@ -1,6 +1,8 @@
 *
 !backend/requirements.txt
 !backend/src
+!mlops/requirements.txt
+!mlops/src
 !shared
 **/__pycache__
 **/*.egg-info

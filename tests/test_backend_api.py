@@ -1,6 +1,8 @@
 """Testes da rota POST /api/v1/predict-and-save com um Supabase em memória."""
 import importlib.util
 import inspect
+import sys
+import types
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -166,6 +168,25 @@ def test_contrato_api_com_modelo_real(db, monkeypatch, trained_artifacts):
     r = post(app.test_client(), body())
     assert r.status_code == 201, r.get_json()
     assert 0.0 <= r.get_json()["probability"] <= 1.0
+
+
+def test_create_app_carrega_o_modelo_do_mlflow_registry(db, monkeypatch, trained_artifacts):
+    calls = []
+
+    def download_artifacts(artifact_uri, dst_path):
+        calls.append(artifact_uri)
+        return str(trained_artifacts[0])
+
+    fake_mlflow = types.SimpleNamespace(set_tracking_uri=lambda uri: calls.append(uri),
+                                        artifacts=types.SimpleNamespace(download_artifacts=download_artifacts))
+    monkeypatch.setitem(sys.modules, "mlflow", fake_mlflow)
+    monkeypatch.setattr(MLEngine, "_instance", None)
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
+
+    load_backend_app().create_app(db=db)
+
+    assert calls == ["http://mlflow:5000", "models:/no-show-predictor@production"]
+    assert MLEngine(models_dir="").threshold == 0.42
 
 
 def test_create_app_sem_chaves_falha_com_mensagem_clara(monkeypatch, engine):

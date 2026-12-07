@@ -15,7 +15,8 @@ def pinned_version(requirements: str, package: str) -> str:
 
 @pytest.mark.parametrize("path", [
     "backend/Dockerfile",
-    pytest.param("mlops/Dockerfile", marks=pytest.mark.xfail(reason="O treino só corre pelo notebook: falta um script para o contentor")),
+    "mlops/Dockerfile",
+    "infra/mlflow/Dockerfile",
     "infra/docker-compose.yml",
 ])
 def test_ficheiros_de_infra_nao_estao_vazios(path):
@@ -33,6 +34,33 @@ def test_dockerfile_do_backend_copia_ficheiros_existentes():
     assert re.search(r"context: \.\.\n\s+dockerfile: backend/Dockerfile", compose)
     ignore = (PROJECT_ROOT / ".dockerignore").read_text().split()
     assert ignore[0] == "*" and {"!shared", "!backend/src", "!backend/requirements.txt"} <= set(ignore)
+
+
+def test_dockerfile_do_mlops_corre_o_script_de_treino():
+    """Também construída a partir da raiz: o config.py importa os intervalos das features do shared/."""
+    dockerfile = (PROJECT_ROOT / "mlops" / "Dockerfile").read_text()
+    sources = re.findall(r"^COPY\s+(\S+)\s+\S+", dockerfile, re.M)
+    assert "shared/" in sources
+    for src in sources:
+        assert (PROJECT_ROOT / src).exists(), f"COPY {src}: não existe na raiz do repositório"
+    module = re.search(r'ENTRYPOINT \["python", "-m", "([\w.]+)"', dockerfile).group(1)
+    assert (PROJECT_ROOT / "mlops" / (module.replace(".", "/") + ".py")).exists()
+    compose = (PROJECT_ROOT / "infra" / "docker-compose.yml").read_text()
+    assert re.search(r"context: \.\.\n\s+dockerfile: mlops/Dockerfile", compose)
+    ignore = (PROJECT_ROOT / ".dockerignore").read_text().split()
+    assert {"!shared", "!mlops/src", "!mlops/requirements.txt"} <= set(ignore)
+
+
+def test_mesma_versao_do_mlflow_no_treino_no_backend_e_no_servidor():
+    mlops = (PROJECT_ROOT / "mlops" / "requirements.txt").read_text()
+    backend = (PROJECT_ROOT / "backend" / "requirements.txt").read_text()
+    server = (PROJECT_ROOT / "infra" / "mlflow" / "Dockerfile").read_text()
+    versions = {
+        re.search(r"^mlflow==([\d.]+)$", mlops, re.M).group(1),
+        re.search(r"^mlflow-skinny==([\d.]+)$", backend, re.M).group(1),
+        re.search(r"mlflow==([\d.]+)", server).group(1),
+    }
+    assert len(versions) == 1, f"versões diferentes do MLflow: {versions}"
 
 
 def test_dockerfile_do_frontend_copia_ficheiros_existentes():

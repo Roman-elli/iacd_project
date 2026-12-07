@@ -4,10 +4,10 @@ scikit-learn==1.9.1
 xgboost>=2.0
 lightgbm==4.7.0
 optuna>=3.6
-shap>=0.45
 matplotlib>=3.8
 seaborn>=0.13
 tqdm>=4.66
 joblib>=1.3
-jupyter
-# Também precisa do pacote partilhado: uv pip install -e shared (a partir da raiz)
+# Versão igual à do backend (mlflow-skinny) e do servidor (infra/mlflow/Dockerfile)
+mlflow==3.18.0
+# Também precisa do pacote partilhado: uv pip install -e shared (a partir da raiz; o mlops/Dockerfile instala-o)

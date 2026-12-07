@@ -6,6 +6,7 @@ from supabase import Client, create_client
 load_dotenv()
 
 from core.ml_engine import MLEngine
+from core.model_registry import download_model
 from api.v1_appointments import appointments_bp
 
 def create_app(db: Client | None = None):
@@ -21,9 +22,18 @@ def create_app(db: Client | None = None):
         db = create_client(supabase_url, supabase_key)
     app.extensions["supabase"] = db
 
-    # Pasta dos modelos (gerados pelo notebook de mlops). MODELS_DIR permite mudá-la (ex.: Docker)
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    models_dir = os.environ.get("MODELS_DIR", os.path.join(base_dir, "../mlops/results/models"))
+    # Modelo: do MLflow Model Registry se MLFLOW_TRACKING_URI estiver definido; senão da pasta dos
+    # artefactos gerados pelo treino (MODELS_DIR permite mudá-la, ex.: Docker)
+    tracking_uri = os.environ.get("MLFLOW_TRACKING_URI")
+    if tracking_uri:
+        models_dir = download_model(
+            tracking_uri,
+            os.environ.get("MLFLOW_MODEL_NAME", "no-show-predictor"),
+            os.environ.get("MLFLOW_MODEL_ALIAS", "production"),
+        )
+    else:
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        models_dir = os.environ.get("MODELS_DIR", os.path.join(base_dir, "../mlops/results/models"))
 
     # Inicializar o Motor de ML (Singleton)
     MLEngine(models_dir=models_dir)
