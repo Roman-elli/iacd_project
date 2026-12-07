@@ -2,22 +2,8 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import Optional
 from datetime import date, datetime, timezone
 
-class PatientData(BaseModel):
-    # Validações: Idade entre 0 e 120, Deficiência entre 0 e 4
-    gender: str = Field(..., pattern="^[FM]$")
-    age: int = Field(..., ge=0, le=120)
-    neighbourhood: str = Field(..., min_length=1, max_length=100)
-    scholarship: bool
-    hipertension: bool
-    diabetes: bool
-    alcoholism: bool
-    handcap: int = Field(..., ge=0, le=4)
-
-    @field_validator("neighbourhood", mode="before")
-    @classmethod
-    def normalize_neighbourhood(cls, value):
-        # O dataset e o risco dos bairros usam nomes em maiúsculas
-        return value.strip().upper() if isinstance(value, str) else value
+# O mesmo paciente que vai nos eventos do Kafka: a API e o gerador validam-no da mesma forma
+from noshow_shared.events import PatientData
 
 class AppointmentData(BaseModel):
     appointment_day: date

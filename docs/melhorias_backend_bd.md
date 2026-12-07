@@ -69,7 +69,7 @@ consulta mais recente, e um paciente marcado hoje terá a mesma idade daqui a ci
 | [schema.sql](../database/schema.sql) | `birth_date DATE NOT NULL`, `birth_date_estimated BOOLEAN`; migrar a tabela que já está no Supabase |
 | [load_data.py](../database/load_data.py) | Estimar a data a partir da idade e do dia da consulta |
 | [schemas.py](../backend/src/domain/schemas.py) | `birth_date` em vez de `age`: não pode estar no futuro, idade até 120 |
-| [features.py](../backend/src/core/features.py) | `Age` = anos completos entre `birth_date` e `appointment_day` |
+| [features.py](../shared/noshow_shared/features.py) | `Age` = anos completos entre `birth_date` e `appointment_day` |
 | Frontend | Campo de data no formulário |
 | Testes | Idade calculada na véspera e no dia do aniversário |
 

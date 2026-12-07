@@ -4,6 +4,8 @@ import pandas as pd
 import sklearn
 from pathlib import Path
 
+from noshow_shared.features import smoothed_risk
+
 class MLEngine:
     """
     Padrão Singleton: Garante que o modelo (Pipeline preprocessor + modelo) é carregado
@@ -57,7 +59,7 @@ class MLEngine:
         """
         Devolve o risco do bairro.
         Com as estatísticas da BD (vista neighbourhood_stats) é calculado em tempo real, com a mesma
-        suavização do treino (mlops/src/train.py::build_neighbourhood_risk): um bairro novo ou com poucas
+        suavização do treino (noshow_shared.features.smoothed_risk): um bairro novo ou com poucas
         consultas fica perto da taxa global. Sem estatísticas usa o neighbourhood_risk.json do treino.
         """
         # As chaves estão em maiúsculas e sem espaços nas pontas
@@ -68,7 +70,7 @@ class MLEngine:
         global_rate = sum(r["no_shows"] for r in stats) / sum(r["appointments"] for r in stats)
         row = next((r for r in stats if r["neighbourhood"] == bairro), {"appointments": 0, "no_shows": 0})
         m = self.meta["neighbourhood_smoothing"]
-        return (row["no_shows"] + m * global_rate) / (row["appointments"] + m)
+        return smoothed_risk(row["no_shows"], row["appointments"], global_rate, m)
 
     def predict(self, features_df: pd.DataFrame) -> float:
         """

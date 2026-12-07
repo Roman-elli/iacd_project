@@ -22,6 +22,19 @@ def test_ficheiros_de_infra_nao_estao_vazios(path):
     assert (PROJECT_ROOT / path).read_text().strip()
 
 
+def test_dockerfile_do_backend_copia_ficheiros_existentes():
+    """A imagem do backend é construída a partir da raiz (precisa do shared/), por isso os COPY são relativos à raiz."""
+    dockerfile = (PROJECT_ROOT / "backend" / "Dockerfile").read_text()
+    sources = re.findall(r"^COPY\s+(\S+)\s+\S+", dockerfile, re.M)
+    assert "shared/" in sources
+    for src in sources:
+        assert (PROJECT_ROOT / src).exists(), f"COPY {src}: não existe na raiz do repositório"
+    compose = (PROJECT_ROOT / "infra" / "docker-compose.yml").read_text()
+    assert re.search(r"context: \.\.\n\s+dockerfile: backend/Dockerfile", compose)
+    ignore = (PROJECT_ROOT / ".dockerignore").read_text().split()
+    assert ignore[0] == "*" and {"!shared", "!backend/src", "!backend/requirements.txt"} <= set(ignore)
+
+
 def test_dockerfile_do_frontend_copia_ficheiros_existentes():
     dockerfile = (PROJECT_ROOT / "frontend" / "Dockerfile").read_text()
     for src in re.findall(r"^COPY\s+(\S+)\s+\S+", dockerfile, re.M):

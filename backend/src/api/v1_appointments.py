@@ -4,7 +4,7 @@ from supabase import PostgrestAPIError
 from pydantic import ValidationError
 
 from api.auth import require_auth
-from core.features import build_features
+from noshow_shared.features import build_features
 from core.ml_engine import MLEngine
 from domain.schemas import NewAppointmentRequest
 

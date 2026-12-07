@@ -32,7 +32,7 @@ flowchart LR
 2. O backend valida o token ([api/auth.py](backend/src/api/auth.py)) e os dados ([domain/schemas.py](backend/src/domain/schemas.py)).
 3. Vai buscar à BD o paciente, o histórico de presenças (só consultas que já aconteceram) e as estatísticas de faltas
    por bairro (vista `neighbourhood_stats`).
-4. Constrói as mesmas 19 features do treino ([core/features.py](backend/src/core/features.py)) e calcula a pontuação
+4. Constrói as mesmas 19 features do treino ([shared/noshow_shared/features.py](shared/noshow_shared/features.py)) e calcula a pontuação
    de risco ([core/ml_engine.py](backend/src/core/ml_engine.py)).
 5. Grava tudo com a função `create_appointment_with_prediction`: ou fica tudo gravado, ou nada.
 6. O frontend mostra a pontuação e, se passar o threshold do modelo, sugere confirmar a consulta com o paciente.
@@ -53,6 +53,14 @@ O notebook exporta, com `save_artifacts` ([mlops/src/train.py](mlops/src/train.p
 O risco do bairro é suavizado para a média global (`(faltas + 20 × taxa_global) / (consultas + 20)`), para que bairros
 com poucas consultas não fiquem com 0% ou 100%. A API aplica a mesma fórmula às faltas registadas na BD, por isso o
 valor atualiza-se sozinho à medida que se registam presenças.
+
+O código que o treino e a API têm de partilhar está no pacote [shared/](shared/) (`noshow_shared`), que o backend,
+o mlops e, mais tarde, o gerador e os jobs Spark importam:
+
+| Módulo | Conteúdo |
+|---|---|
+| `features.py` | Intervalos das idades e dos dias de espera; `build_features` (uma consulta, usada pela API); `build_features_batch` (muitas consultas de uma vez); `smoothed_risk` (a fórmula acima) |
+| `events.py` | Eventos do Kafka: `AppointmentScheduled`, `AppointmentOutcome` e o `PatientData` que a API também valida |
 
 ## Metodologia de ML
 
@@ -114,7 +122,6 @@ backend/src/
   app.py                  create_app(): cliente Supabase, MLEngine e rotas
   api/auth.py             require_auth: valida o token de sessão
   api/v1_appointments.py  POST /api/v1/predict-and-save
-  core/features.py        features de uma consulta (iguais às do treino)
   core/ml_engine.py       carrega os artefactos e prevê
   domain/schemas.py       validação dos pedidos (pydantic)
 database/
@@ -132,8 +139,9 @@ mlops/
   notebooks/note.ipynb    pipeline completo: dados → treino → avaliação → exportação → SHAP → impacto
   src/                    config, pipeline (limpeza), train (features, avaliação temporal, exportação), analyze
   results/                modelos e gráficos gerados (não vão para o git)
+shared/noshow_shared/     código partilhado: features, risco do bairro, eventos do Kafka
 tests/                    pytest
-infra/docker-compose.yml  backend + frontend em contentores
+infra/docker-compose.yml  backend + frontend em contentores (o backend é construído a partir da raiz, por causa do shared/)
 ```
 
 ## Estado do projeto
@@ -175,6 +183,7 @@ Um só ambiente serve para todas as partes:
 uv venv --python 3.12
 uv pip install -r backend/requirements.txt -r frontend/requirements.txt \
                -r mlops/requirements.txt -r database/requirements.txt -r tests/requirements.txt
+uv pip install -e shared    # pacote partilhado (noshow_shared); sem ele a API, o notebook e os testes não importam
 ```
 
 ### 3. Variáveis de ambiente

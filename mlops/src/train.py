@@ -21,6 +21,8 @@ from sklearn.ensemble import RandomForestClassifier
 from xgboost import XGBClassifier
 from lightgbm import LGBMClassifier
 
+from noshow_shared.features import smoothed_risk
+
 import src.config as cfg
 
 # Desativar logs verbosos do Optuna
@@ -52,7 +54,7 @@ def engineer_features(df):
     """
     Passo 1.1: Feature Engineering (Lógica de Negócio).
     Separámos isto do scaling porque esta lógica é replicada na API
-    (backend/src/core/features.py e backend/src/core/ml_engine.py).
+    (shared/noshow_shared/features.py, usado pelo backend).
     """
     df = df.copy()
     df = df.sort_values(by='AppointmentDay')
@@ -76,7 +78,7 @@ def engineer_features(df):
     global_rate = np.where(total['past_n'] > 0,
                            total['past_noshows'] / total['past_n'].clip(lower=1), df['NoShow_num'].mean())
     m = cfg.NEIGHBOURHOOD_SMOOTHING
-    df['Neighbourhood_Risk'] = (neighbourhood['past_noshows'] + m * global_rate) / (neighbourhood['past_n'] + m)
+    df['Neighbourhood_Risk'] = smoothed_risk(neighbourhood['past_noshows'], neighbourhood['past_n'], global_rate, m)
 
     drop_cols = ['PatientId', 'ScheduledDay', 'AppointmentDay', 'No-show', 'NoShow_num', 'Neighbourhood']
     X = df.drop(columns=[col for col in drop_cols if col in df.columns])
@@ -131,7 +133,7 @@ def build_neighbourhood_risk(df, smoothing=cfg.NEIGHBOURHOOD_SMOOTHING):
     global_rate = float(df['No-show'].mean())
     neighbourhood = df['Neighbourhood'].str.strip().str.upper()
     stats = df.groupby(neighbourhood)['No-show'].agg(['sum', 'size'])
-    risk = (stats['sum'] + smoothing * global_rate) / (stats['size'] + smoothing)
+    risk = smoothed_risk(stats['sum'], stats['size'], global_rate, smoothing)
 
     risk = {name: float(value) for name, value in risk.items()}
     risk['DEFAULT_RISK'] = global_rate

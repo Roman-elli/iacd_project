@@ -4,10 +4,13 @@ FROM python:3.12-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
+# Construída a partir da raiz do repositório (infra/docker-compose.yml), para incluir o pacote shared/
 WORKDIR /app
-COPY requirements.txt .
+COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt gunicorn
-COPY src/ .
+COPY shared/ /shared/
+RUN pip install --no-cache-dir /shared
+COPY backend/src/ .
 
 ENV MODELS_DIR=/models
 EXPOSE 5000

@@ -1,0 +1,6 @@
+*
+!backend/requirements.txt
+!backend/src
+!shared
+**/__pycache__
+**/*.egg-info

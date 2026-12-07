@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from noshow_shared.features import AGE_BINS, AGE_LABELS, WAITING_DAYS_BINS, WAITING_DAYS_LABELS  # noqa: F401
+
 # Pasta mlops/
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -47,13 +49,6 @@ TEST_SIZE = 0.2
 N_TIME_FOLDS = 4
 
 OPTUNA_TRAIN_STEPS = 30
-
-# Intervalos das features categóricas. O backend tem uma cópia em backend/src/core/features.py
-# (tests/test_backend_features.py garante que são iguais).
-AGE_BINS = [-1, 12, 25, 45, 65, 120]
-AGE_LABELS = ['Crianca', 'Jovem', 'Adulto', 'MeiaIdade', 'Idoso']
-WAITING_DAYS_BINS = [-1, 0, 3, 7, 14, 30, float('inf')]
-WAITING_DAYS_LABELS = ['MesmoDia', '1-3_Dias', '4-7_Dias', '8-14_Dias', '15-30_Dias', 'Mais_de_30_Dias']
 
 # Suavização do risco dos bairros: (faltas + m * taxa_global) / (consultas + m).
 # Um bairro com poucas consultas fica perto da média global em vez de 0% ou 100%.
