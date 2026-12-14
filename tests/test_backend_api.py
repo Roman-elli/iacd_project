@@ -182,16 +182,23 @@ def test_create_app_carrega_o_modelo_do_mlflow_registry(db, monkeypatch, trained
         calls.append(artifact_uri)
         return str(trained_artifacts[0])
 
-    fake_mlflow = types.SimpleNamespace(set_tracking_uri=lambda uri: calls.append(uri),
+    class FakeClient:
+        def get_model_version_by_alias(self, name, alias):
+            calls.append(f"{name}@{alias}")
+            return types.SimpleNamespace(version="3")
+
+    fake_mlflow = types.SimpleNamespace(set_tracking_uri=lambda uri: calls.append(uri), MlflowClient=FakeClient,
                                         artifacts=types.SimpleNamespace(download_artifacts=download_artifacts))
     monkeypatch.setitem(sys.modules, "mlflow", fake_mlflow)
     monkeypatch.setattr(MLEngine, "_instance", None)
     monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
 
-    load_backend_app().create_app(db=db)
+    app = load_backend_app().create_app(db=db)
 
-    assert calls == ["http://mlflow:5000", "models:/no-show-predictor@production"]
+    # Resolve o alias e descarrega essa versão (a que aparece no /health)
+    assert calls == ["http://mlflow:5000", "no-show-predictor@production", "models:/no-show-predictor/3"]
     assert MLEngine(models_dir="").threshold == 0.42
+    assert app.test_client().get("/health").get_json()["model"]["registry"]["version"] == "3"
 
 
 def test_create_app_sem_chaves_falha_com_mensagem_clara(monkeypatch, engine):

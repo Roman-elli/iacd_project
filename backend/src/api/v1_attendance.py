@@ -1,10 +1,11 @@
 from datetime import datetime, timezone
 
-from flask import Blueprint, current_app, g, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 from pydantic import ValidationError
 from supabase import PostgrestAPIError
 
 from api.auth import require_auth
+from core.observability import log_fields
 from domain.schemas import AttendanceRequest
 from noshow_shared.events import TOPIC_OUTCOMES, AppointmentOutcome
 
@@ -60,12 +61,14 @@ def register_attendance():
             publish_outcomes(updated, value, recorded_at)
     except PostgrestAPIError:
         current_app.logger.exception("Erro da base de dados ao registar presenças")
+        log_fields(outcomes=len(req.outcomes), saved=len(saved))
         return jsonify({"error": "Erro interno ao guardar as presenças", "saved": len(saved)}), 500
     except Exception:
         current_app.logger.exception("Erro ao registar presenças")
+        log_fields(outcomes=len(req.outcomes), saved=len(saved))
         return jsonify({"error": "Erro interno ao processar o pedido", "saved": len(saved)}), 500
 
-    current_app.logger.info("Presenças registadas por %s: %d gravadas", g.user_id, len(saved))
     saved_ids = set(saved)
     ignored = [o.appointment_id for o in req.outcomes if o.appointment_id not in saved_ids]
+    log_fields(outcomes=len(req.outcomes), saved=len(saved), ignored=len(ignored))
     return jsonify({"saved": len(saved), "ignored": ignored}), 200

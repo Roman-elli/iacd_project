@@ -155,6 +155,7 @@ backend/src/
   api/v1_appointments.py  POST /api/v1/predict-and-save
   api/v1_attendance.py    POST /api/v1/attendance
   core/ml_engine.py       carrega os artefactos e prevê
+  core/observability.py   uma linha de log por pedido e a verificação da BD do /health
   domain/schemas.py       validação dos pedidos (pydantic)
 database/
   schema.sql              tabelas, vistas, função transacional e RLS (pode correr várias vezes)
@@ -300,7 +301,8 @@ docker compose -f infra/docker-compose.yml down                          # parar
 - O `--env-file .env` é necessário porque o compose está em `infra/` e, sem ele, procura o `.env` nessa pasta.
 - O frontend chega ao backend pela rede interna do compose (`http://backend:5000`). O backend não tem porta aberta para
   fora; para o testar diretamente, acrescentar `ports: ["5000:5000"]` ao serviço `backend`.
-- O frontend só arranca depois de o `/health` do backend responder, ou seja, com o modelo já carregado.
+- O frontend só arranca depois de o `/health` do backend responder 200, ou seja, com o modelo carregado e o Supabase
+  a responder.
 - Depois de retreinar, basta `docker compose ... restart backend`: a imagem não muda.
 
 ### 8. Treinar com Docker e MLflow
@@ -391,9 +393,41 @@ cada consulta gravada publica um `AppointmentOutcome` no tópico `appointment-ou
 | 401 | Sem token ou sessão inválida |
 | 500 | Erro interno; `saved` diz quantas ficaram gravadas antes do erro |
 
-### `GET /health`
+### `GET /health` e `GET /health/live`
 
-Verificação simples de que a API está no ar.
+`/health` diz se o backend está pronto: modelo carregado e BD a responder. É a readiness probe do Kubernetes e o
+healthcheck do compose. Responde 200, ou 503 se a BD falhar (só com o tipo do erro, nunca a mensagem).
+
+```json
+{
+  "status": "ok",
+  "model": {"name": "LightGBM_20261214", "trained_at": "2026-12-14T15:39:32+00:00", "threshold": 0.58,
+            "source": "volume"},
+  "database": {"ok": true, "latency_ms": 320.5},
+  "kafka": {"enabled": true},
+  "hospital_id": 0
+}
+```
+
+Com o modelo do MLflow, `source` é `"mlflow"` e há `"registry": {"name", "alias", "version"}`. A verificação da BD é
+uma leitura de 1 linha de `patients`, guardada 15 s em cada worker.
+
+`/health/live` só diz que o processo responde (`{"status": "ok", "model": ...}`), sem tocar na BD. É a liveness probe:
+se o Supabase cair, os pods saem do Service mas não são reiniciados.
+
+### Logs
+
+Cada pedido escreve uma linha `key=value` no stdout (`docker logs`, `kubectl logs`):
+
+```
+2026-12-14 21:54:08,750 INFO request_id=4f1c... method=POST path=/api/v1/predict-and-save status=201 latency_ms=84.2
+user=8b1d... patient_id=7 new_patient=false probability=0.4213 predicted_no_show=false model=LightGBM_20261214
+appointment_id=1043
+```
+
+(numa só linha). As presenças acrescentam `outcomes`, `saved` e `ignored`. Os erros 5xx ficam com nível `ERROR`; os
+`/health` com resposta 200 não ficam no log, porque o Kubernetes chama-os a cada 5 s. O `request_id` vem no cabeçalho
+`X-Request-ID` da resposta; se o pedido já trouxer um (até 64 letras, números, `.`, `_` ou `-`), é esse o usado.
 
 ## Base de dados
 

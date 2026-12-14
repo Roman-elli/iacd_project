@@ -8,6 +8,7 @@ load_dotenv()
 from core.events import create_publisher
 from core.ml_engine import MLEngine
 from core.model_registry import download_model
+from core.observability import DatabaseCheck, init_request_logging
 from api.v1_appointments import appointments_bp
 from api.v1_attendance import attendance_bp
 
@@ -33,26 +34,47 @@ def create_app(db: Client | None = None, events=None):
     # artefactos gerados pelo treino (MODELS_DIR permite mudá-la, ex.: Docker)
     tracking_uri = os.environ.get("MLFLOW_TRACKING_URI")
     if tracking_uri:
-        models_dir = download_model(
-            tracking_uri,
-            os.environ.get("MLFLOW_MODEL_NAME", "no-show-predictor"),
-            os.environ.get("MLFLOW_MODEL_ALIAS", "production"),
-        )
+        registry = {
+            "name": os.environ.get("MLFLOW_MODEL_NAME", "no-show-predictor"),
+            "alias": os.environ.get("MLFLOW_MODEL_ALIAS", "production"),
+        }
+        models_dir, registry["version"] = download_model(tracking_uri, registry["name"], registry["alias"])
+        model_source = {"source": "mlflow", "registry": registry}
     else:
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         models_dir = os.environ.get("MODELS_DIR", os.path.join(base_dir, "../mlops/results/models"))
+        model_source = {"source": "volume"}
 
     # Inicializar o Motor de ML (Singleton)
-    MLEngine(models_dir=models_dir)
+    ml = MLEngine(models_dir=models_dir)
+
+    # Uma linha de log por pedido (core/observability.py)
+    init_request_logging(app)
 
     # Registar as rotas da API
     app.register_blueprint(appointments_bp, url_prefix="/api/v1")
     app.register_blueprint(attendance_bp, url_prefix="/api/v1")
 
-    # Rota de segurança
+    model_info = {"name": ml.model_name, "trained_at": ml.trained_at, "threshold": ml.threshold, **model_source}
+    database = DatabaseCheck(db)
+
+    @app.route("/health/live", methods=["GET"])
+    def health_live():
+        """Liveness: o processo responde e tem o modelo (sem a BD, para o pod não reiniciar se o Supabase cair)."""
+        return {"status": "ok", "model": ml.model_name}
+
     @app.route("/health", methods=["GET"])
     def health_check():
-        return {"status": "ok", "message": "API MLOps a funcionar perfeitamente!"}
+        """Readiness: modelo carregado e BD a responder. 503 se a BD falhar (o pod deixa de receber pedidos)."""
+        db_status = database.status()
+        body = {
+            "status": "ok" if db_status["ok"] else "unavailable",
+            "model": model_info,
+            "database": db_status,
+            "kafka": {"enabled": app.extensions["events"].enabled},
+            "hospital_id": app.config["HOSPITAL_ID"],
+        }
+        return body, 200 if db_status["ok"] else 503
 
     return app
 

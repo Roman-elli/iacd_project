@@ -145,7 +145,8 @@ Anotar aqui o resultado de cada passo (OK / erro e mensagem) e quem testou, para
 Notas:
 
 - **Os `print` do backend não apareciam em `docker logs`**: faltava `PYTHONUNBUFFERED=1`, já acrescentado ao
-  [Dockerfile do backend](../backend/Dockerfile). O `/health` continua a não dizer que modelo está carregado, e o
-  backend não regista os pedidos.
+  [Dockerfile do backend](../backend/Dockerfile). Depois disto, o `/health` passou a dizer que modelo está carregado
+  (e a versão, se vier do MLflow) e se a BD responde, e cada pedido fica numa linha do log (ver
+  [API](../README.md#get-health-e-get-healthlive)).
 - Cada worker do gunicorn (2) descarrega o seu modelo do MLflow.
 - No `mlops`, o MLflow avisa que não há `git` no contentor; é inofensivo (`GIT_PYTHON_REFRESH=quiet` cala-o).
