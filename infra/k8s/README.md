@@ -1,0 +1,80 @@
+# Kubernetes (minikube)
+
+Backend (2 réplicas) e frontend no namespace `no-show-predictor`. O Supabase continua fora do cluster.
+
+| Ficheiro | O que cria |
+|---|---|
+| `namespace.yaml` | Namespace `no-show-predictor` |
+| `models-pvc.yaml` | Volume `models` com os artefactos do modelo, montado só para leitura no backend em `/models` |
+| `backend.yaml` | Deployment com 2 réplicas, probes em `/health` e limites de CPU/memória; Service interno `backend:5000` |
+| `frontend.yaml` | Deployment do Streamlit, que chama `http://backend:5000`; Service `frontend:8501` |
+| `ingress.yaml` | Ingress (nginx) que leva tudo para o frontend |
+| `kustomization.yaml` | Junta os anteriores: `kubectl apply -k infra/k8s` |
+
+O Secret `supabase` não está no git: cria-se a partir do `.env`.
+
+## Primeira vez
+
+Todos os comandos correm na raiz do projeto, com o Docker Desktop a correr. Num PC de 16 GB, o Docker precisa de
+`memory=10GB` em `%UserProfile%\.wslconfig` (seguido de `wsl --shutdown`).
+
+```bash
+# 1. Cluster e addons
+minikube start --driver=docker --memory 8g --cpus 6
+minikube addons enable ingress
+minikube addons enable metrics-server
+
+# 2. Imagens: construídas no Docker e carregadas no minikube (que usa containerd e não as vê)
+docker compose -f infra/docker-compose.yml build backend frontend
+docker tag infra-backend:latest noshow-backend:0.1
+docker tag infra-frontend:latest noshow-frontend:0.1
+minikube image load noshow-backend:0.1
+minikube image load noshow-frontend:0.1
+
+# 3. Namespace, volume do modelo e Secret
+kubectl apply -f infra/k8s/namespace.yaml -f infra/k8s/models-pvc.yaml
+kubectl create secret generic supabase -n no-show-predictor --from-env-file=.env
+
+# 4. Copiar o modelo (mlops/results/models) para o volume, por um pod temporário
+kubectl run model-loader -n no-show-predictor --image=busybox:1.37 --restart=Never --overrides='{"spec":{"containers":[{"name":"model-loader","image":"busybox:1.37","command":["sleep","600"],"volumeMounts":[{"name":"models","mountPath":"/models"}]}],"volumes":[{"name":"models","persistentVolumeClaim":{"claimName":"models"}}]}}'
+kubectl wait --for=condition=Ready pod/model-loader -n no-show-predictor
+cd mlops/results/models
+for f in model.pkl model_meta.json neighbourhood_risk.json; do kubectl cp "$f" "no-show-predictor/model-loader:/models/$f"; done
+cd -
+kubectl delete pod model-loader -n no-show-predictor
+
+# 5. Backend, frontend e Ingress
+kubectl apply -k infra/k8s
+kubectl rollout status deploy/backend -n no-show-predictor
+kubectl get pods -n no-show-predictor
+```
+
+No PowerShell, o `--overrides` do passo 4 precisa das aspas interiores escapadas (`\"`), e o ciclo do `kubectl cp` é
+`foreach ($f in 'model.pkl','model_meta.json','neighbourhood_risk.json') { kubectl cp $f "no-show-predictor/model-loader:/models/$f" }`.
+
+## Abrir a aplicação
+
+```bash
+kubectl port-forward -n ingress-nginx svc/ingress-nginx-controller 8080:80   # http://localhost:8080, pelo Ingress
+```
+
+Alternativa: `minikube tunnel` num terminal à parte e a app fica em http://127.0.0.1.
+
+## Depois de mudar o código
+
+```bash
+docker compose -f infra/docker-compose.yml build backend      # ou frontend
+docker tag infra-backend:latest noshow-backend:0.1
+minikube image load --overwrite noshow-backend:0.1
+kubectl rollout restart deploy/backend -n no-show-predictor
+```
+
+## Verificar
+
+```bash
+kubectl logs -n no-show-predictor -l app=backend --prefix | grep MLEngine     # modelo carregado em cada pod
+kubectl top pods -n no-show-predictor                                          # memória (metrics-server)
+kubectl delete pod -n no-show-predictor -l app=backend --wait=false            # NFR-06: o Deployment repõe as réplicas
+```
+
+Medido a 14/12: cada pod do backend gasta ~270 MiB e o frontend ~50 MiB; o nó inteiro gasta ~1,6 GB.

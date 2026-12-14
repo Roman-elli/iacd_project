@@ -1,0 +1,55 @@
+# API Flask (gunicorn, 2 workers por pod). 2 réplicas: com uma em baixo, as marcações continuam (NFR-06).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: no-show-predictor
+  labels: {app: backend}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: backend}
+  template:
+    metadata:
+      labels: {app: backend}
+    spec:
+      containers:
+        - name: backend
+          image: noshow-backend:0.1     # construída localmente e carregada com "minikube image load"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5000
+          env:
+            - name: SUPABASE_URL
+              valueFrom: {secretKeyRef: {name: supabase, key: SUPABASE_URL}}
+            - name: SUPABASE_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: supabase, key: SUPABASE_SECRET_KEY}}
+          volumeMounts:
+            - name: models
+              mountPath: /models          # MODELS_DIR na imagem
+              readOnly: true
+          readinessProbe:
+            httpGet: {path: /health, port: 5000}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health, port: 5000}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 250m, memory: 384Mi}
+            limits: {cpu: "1", memory: 768Mi}
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: models
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend          # o frontend chama http://backend:5000
+  namespace: no-show-predictor
+spec:
+  selector: {app: backend}
+  ports:
+    - port: 5000
+      targetPort: 5000

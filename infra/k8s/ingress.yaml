@@ -1,0 +1,21 @@
+# Entrada de fora do cluster: tudo vai para o frontend. O backend só é acessível dentro do cluster.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: no-show-predictor
+  namespace: no-show-predictor
+  annotations:
+    # O Streamlit usa um WebSocket que fica aberto durante a sessão
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port: {number: 8501}

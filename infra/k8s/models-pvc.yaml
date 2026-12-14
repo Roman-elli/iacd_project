@@ -1,0 +1,13 @@
+# Artefactos do modelo (model.pkl, model_meta.json, neighbourhood_risk.json), lidos pelo backend em /models.
+# Hoje são copiados para cá à mão (ver README); mais tarde o Job de treino escreve aqui.
+# ReadWriteOnce chega: o minikube tem um só nó, por isso as 2 réplicas do backend montam o mesmo volume.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: models
+  namespace: no-show-predictor
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 256Mi

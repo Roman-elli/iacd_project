@@ -1,0 +1,49 @@
+# Streamlit. Chega ao backend pelo Service interno; de fora entra pelo Ingress.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: no-show-predictor
+  labels: {app: frontend}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: frontend}
+  template:
+    metadata:
+      labels: {app: frontend}
+    spec:
+      containers:
+        - name: frontend
+          image: noshow-frontend:0.1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8501
+          env:
+            - name: SUPABASE_URL
+              valueFrom: {secretKeyRef: {name: supabase, key: SUPABASE_URL}}
+            - name: SUPABASE_KEY
+              valueFrom: {secretKeyRef: {name: supabase, key: SUPABASE_KEY}}
+            - name: BACKEND_URL
+              value: http://backend:5000
+          readinessProbe:
+            httpGet: {path: /_stcore/health, port: 8501}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /_stcore/health, port: 8501}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 100m, memory: 192Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: no-show-predictor
+spec:
+  selector: {app: frontend}
+  ports:
+    - port: 8501
+      targetPort: 8501
