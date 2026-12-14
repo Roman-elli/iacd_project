@@ -7,6 +7,7 @@ from api.auth import require_auth
 from noshow_shared.events import TOPIC_APPOINTMENTS, AppointmentScheduled, PatientData
 from noshow_shared.features import build_features
 from core.ml_engine import MLEngine
+from core.observability import log_fields
 from domain.schemas import NewAppointmentRequest
 
 appointments_bp = Blueprint('appointments', __name__)
@@ -41,6 +42,7 @@ def predict_and_save():
         req = NewAppointmentRequest(**body)
     except ValidationError as e:
         return jsonify({"error": "Dados inválidos", "details": e.errors(include_url=False, include_context=False)}), 400
+    log_fields(patient_id=req.patient_id, new_patient=req.is_new_patient)
 
     # O backend utiliza a SECRET KEY (criado em app.py)
     db = current_app.extensions["supabase"]
@@ -81,6 +83,7 @@ def predict_and_save():
         )
         probability = ml.predict(features)
         predicted_no_show = probability >= ml.threshold
+        log_fields(probability=probability, predicted_no_show=predicted_no_show, model=ml.model_name)
 
         # 6. Guardar Paciente (se novo), Consulta e Previsão numa só transação (database/schema.sql)
         appointment_id = db.rpc("create_appointment_with_prediction", {
@@ -94,6 +97,7 @@ def predict_and_save():
             "p_probability": probability,
             "p_predicted_no_show": predicted_no_show,
         }).execute().data
+        log_fields(appointment_id=appointment_id)
 
     except PostgrestAPIError as e:
         if e.code in DB_CONFLICTS:

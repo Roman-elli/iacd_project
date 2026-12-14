@@ -55,6 +55,10 @@ class MLEngine:
     def threshold(self) -> float:
         return self.meta["threshold"]
 
+    @property
+    def trained_at(self) -> str | None:
+        return self.meta.get("trained_at")
+
     def get_neighbourhood_risk(self, neighbourhood: str, stats: list[dict] | None = None) -> float:
         """
         Devolve o risco do bairro.

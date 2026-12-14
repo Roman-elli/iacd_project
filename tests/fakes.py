@@ -85,6 +85,8 @@ class FakeQuery:
 
     # --- execução ---
     def execute(self) -> FakeResponse:
+        if self.db.unreachable is not None:
+            raise self.db.unreachable
         if self.payload is not None:
             return self._execute_insert()
         rows = [r for r in self.db.tables.setdefault(self.table, []) if all(f(r) for f in self.filters)]
@@ -163,6 +165,7 @@ class FakeSupabase:
         self.updates: list[tuple[str, dict, int]] = []
         self.rpc_calls: list[tuple[str, dict]] = []
         self.fail_on: dict[str, Exception] = {}
+        self.unreachable: Exception | None = None  # se definido, todas as queries falham (BD em baixo)
         self.next_id = 1000
         self.auth = FakeAuth()
 
@@ -199,6 +202,7 @@ class FakeMLEngine:
 
     model_name = "FakeModel_20260101"
     threshold = 0.5
+    trained_at = "2026-01-01T00:00:00+00:00"
 
     def __init__(self, probability: float = 0.42, risk: dict | None = None, error: Exception | None = None):
         self.probability = probability

@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: backend
-          image: noshow-backend:0.3     # construída localmente e carregada com "minikube image load"
+          image: noshow-backend:0.4     # construída localmente e carregada com "minikube image load"
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5000
@@ -32,11 +32,14 @@ spec:
             - name: models
               mountPath: /models          # MODELS_DIR na imagem
               readOnly: true
+          # Pronto = modelo carregado e BD a responder (503 se o Supabase falhar: o pod sai do Service)
           readinessProbe:
             httpGet: {path: /health, port: 5000}
             periodSeconds: 5
+            timeoutSeconds: 3
+          # Vivo = o processo responde; não depende da BD, para o pod não reiniciar quando o Supabase cai
           livenessProbe:
-            httpGet: {path: /health, port: 5000}
+            httpGet: {path: /health/live, port: 5000}
             initialDelaySeconds: 20
             periodSeconds: 10
           resources:
