@@ -14,6 +14,7 @@ flowchart LR
     F -- "POST /api/v1/predict-and-save<br/>POST /api/v1/attendance<br/>(token de sessão)" --> B["Backend<br/>Flask"]
     B -- "secret key<br/>RPC transacional" --> S
     B -- "eventos<br/>(se KAFKA_BOOTSTRAP_SERVERS)" --> K[["Kafka<br/>appointments<br/>appointment-outcomes"]]
+    G["Gerador<br/>dataset real como<br/>hospitais 1..7"] -- "consultas e resultados" --> K
     B -- carrega --> M[["Artefactos do modelo<br/>model.pkl + metadados"]]
     N["MLOps<br/>notebook + src/"] -- gera --> M
     L["database/load_data.py"] -- "carrega o CSV" --> S
@@ -24,6 +25,7 @@ flowchart LR
 | **MLOps** | [mlops/](mlops/) | Limpa os dados, cria features, otimiza 5 modelos com Optuna, avalia-os e exporta o escolhido (LightGBM) para `mlops/results/models/`. Corre pelo notebook ou por `python -m src.run_training` (também em Docker) e regista cada treino no MLflow. |
 | **Backend** | [backend/](backend/) | API Flask. Valida o pedido, autentica o utilizador, calcula as features, chama o modelo e grava paciente, consulta e previsão numa só transação. Regista presenças e faltas. Publica as consultas e os resultados no Kafka. |
 | **Base de dados** | [database/](database/) | Schema do Supabase (tabelas, vistas, função transacional, RLS) e script de carga do CSV. |
+| **Gerador** | [generator/](generator/) | Reproduz o dataset real no Kafka como se fossem consultas de outros hospitais (1..7; a app é o 0): marcações agora, com a antecedência original, e o resultado real quando a consulta "acontece", com o tempo comprimido. Dá volume ao Kafka e dados ao Spark para medir o modelo. |
 | **Frontend** | [frontend/](frontend/) | App Streamlit: login; nova consulta (via backend, mostra logo a pontuação de risco); lista de previsões com filtros e exportação CSV; registo de presenças. |
 | **Testes** | [tests/](tests/) | Testes unitários e de contrato entre as partes (ver [Testes](#testes)). |
 
@@ -42,6 +44,27 @@ Depois da consulta, a página **Registar presença** envia ao backend (`POST /ap
 O backend grava `no_show` e publica um `AppointmentOutcome` por consulta. Esses registos alimentam o histórico dos
 pacientes e o risco dos bairros usados nas previsões seguintes.
 
+### Eventos no Kafka
+
+O Kafka recebe as consultas e os resultados de dois produtores. Para já ninguém os consome: o próximo passo é o Spark,
+que junta cada marcação ao seu resultado para medir o modelo e detetar *drift*. A BD continua a ser a fonte de verdade
+da app; o Kafka é uma cópia dos acontecimentos.
+
+| Produtor | Hospital | `appointments` (`AppointmentScheduled`) | `appointment-outcomes` (`AppointmentOutcome`) |
+|---|---|---|---|
+| Backend | `HOSPITAL_ID` (0) | Cada consulta criada, depois de gravada, com a probabilidade, o modelo e a decisão | Cada presença ou falta registada |
+| [Gerador](generator/) | 1..7 | Uma linha do dataset real por evento (2/s), sem previsão | A falta real da linha, quando a consulta "acontece" (10 s por dia de antecedência) |
+
+- Os eventos estão definidos em [shared/noshow_shared/events.py](shared/noshow_shared/events.py) e vão em JSON. Cada
+  um tem um `event_id`; marcação e resultado ligam-se pelo `appointment_id` (os do gerador começam em 10^16 e não
+  chocam com os da BD).
+- A chave da mensagem é o hospital, por isso os eventos de um hospital ficam por ordem na mesma partição. Cada tópico
+  tem 3 partições e o produtor escolhe-a pelo CRC32 da chave: a partição 0 recebe o hospital 7, a 1 os hospitais
+  2 a 6, e a 2 os hospitais 0 e 1. Com menos de 7 hospitais, a partição 0 fica vazia.
+- O backend nunca falha um pedido por causa do Kafka: se não conseguir publicar, regista no log e segue. O gerador,
+  pelo contrário, espera que o Kafka recupere.
+- Comandos para ver os eventos: [infra/k8s/README.md](infra/k8s/README.md#verificar).
+
 ### Contrato entre o treino e a API
 
 O notebook e o script de treino exportam, com `save_artifacts` ([mlops/src/train.py](mlops/src/train.py)):
@@ -57,7 +80,7 @@ com poucas consultas não fiquem com 0% ou 100%. A API aplica a mesma fórmula �
 valor atualiza-se sozinho à medida que se registam presenças.
 
 O código que o treino e a API têm de partilhar está no pacote [shared/](shared/) (`noshow_shared`), que o backend,
-o mlops e, mais tarde, o gerador e os jobs Spark importam:
+o mlops, o gerador e, mais tarde, os jobs Spark importam:
 
 | Módulo | Conteúdo |
 |---|---|
@@ -138,6 +161,9 @@ frontend/src/
   app.py                  login e página inicial
   api_client.py           leituras no Supabase; criação de consultas e presenças no backend
   pages/                  nova_consulta.py, previsoes.py, registar_presenca.py
+generator/
+  Dockerfile              imagem do gerador (inclui o CSV do dataset)
+  src/generator.py        reproduz o dataset no Kafka (marcações e resultados)
 mlops/
   Dockerfile              imagem do treino (python -m src.run_training)
   assets/                 dataset original
@@ -148,6 +174,7 @@ mlops/
   results/                modelos, gráficos e base do MLflow gerados (não vão para o git)
 shared/noshow_shared/     código partilhado: features, risco do bairro, eventos do Kafka
 tests/                    pytest
+infra/k8s/                manifestos do minikube: backend, frontend, Ingress, Kafka e gerador
 infra/docker-compose.yml  backend + frontend em contentores; com --profile train, também mlflow + mlops
                           (backend e mlops são construídos a partir da raiz, por causa do shared/)
 infra/mlflow/Dockerfile   servidor MLflow
