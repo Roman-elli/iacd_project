@@ -89,19 +89,21 @@ impacto usam a versão treinada só no treino, avaliada nos dias de teste.
 
 ### Resultados
 
-Execução completa do notebook (5 modelos × 30 trials). Precisão, recall e F1 no threshold escolhido de cada modelo.
+Execução completa do treino (5 modelos × 30 trials). Precisão, recall e F1 no threshold escolhido de cada modelo.
 
 | Modelo | ROC-AUC walk-forward | Threshold | ROC-AUC teste | Precisão | Recall | F1 |
 |---|---|---|---|---|---|---|
-| LightGBM (exportado) | 0,732 ± 0,010 | 0,57 | 0,732 | 0,313 | 0,600 | 0,411 |
-| XGBoost | 0,731 ± 0,011 | 0,60 | 0,732 | 0,323 | 0,540 | 0,404 |
-| RandomForest | 0,730 ± 0,010 | 0,55 | 0,731 | 0,302 | 0,704 | 0,422 |
+| LightGBM (exportado) | 0,732 ± 0,011 | 0,58 | 0,733 | 0,320 | 0,575 | 0,411 |
+| XGBoost | 0,732 ± 0,011 | 0,56 | 0,732 | 0,305 | 0,678 | 0,420 |
+| RandomForest | 0,730 ± 0,010 | 0,57 | 0,730 | 0,311 | 0,633 | 0,417 |
 | LogisticRegression | 0,733 ± 0,010 | 0,59 | 0,728 | 0,304 | 0,663 | 0,417 |
 | KNN | 0,697 ± 0,011 | 0,23 | 0,698 | 0,289 | 0,620 | 0,395 |
 
-Números da execução de 28/10 (`mlops/results/models_evaluation_results.csv`, que não vai para o git; os do modelo
-exportado ficam também em `model_meta.json`). O Optuna usa uma seed fixa
-(`TPESampler(seed=42)`): com o mesmo código e os mesmos dados, correr o notebook outra vez dá estes números.
+Números do treino em Docker de 14/12 (`docker compose ... run --rm mlops`, ver [passo 8](#8-treinar-com-docker-e-mlflow));
+ficam em `mlops/results/models_evaluation_results.csv`, que não vai para o git, e os do modelo exportado também em
+`model_meta.json`. O Optuna usa uma seed fixa (`TPESampler(seed=42)`): na mesma imagem, correr outra vez dá estes
+números. Fora dela podem mudar ligeiramente nos modelos de árvores (uma execução local de 28/10 deu ao LightGBM
+threshold 0,57 e recall 0,600).
 
 Os quatro melhores modelos ficam a menos de 0,005 de AUC uns dos outros. Com a metodologia anterior (split aleatório e
 fuga de informação no histórico) o LightGBM tinha 0,749: a diferença é otimismo da avaliação, não perda de qualidade.
