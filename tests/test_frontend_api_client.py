@@ -139,10 +139,20 @@ def test_consultas_por_registar_de_um_dia(client):
     assert [r["appointment_id"] for r in rows] == [2, 1]  # ordenadas por paciente
 
 
-def test_registar_presenca_grava_no_show_com_dois_updates(client):
-    client.db.tables["appointments"] = [{"appointment_id": i, "no_show": None} for i in (10, 11, 12)]
-    saved = client.register_attendance({10: True, 11: False, 12: False})
-    assert saved == 3
-    assert {r["appointment_id"]: r["no_show"] for r in client.db.tables["appointments"]} == {10: True, 11: False, 12: False}
-    assert [(table, payload) for table, payload, _ in client.db.updates] == [
-        ("appointments", {"no_show": True}), ("appointments", {"no_show": False})]
+def test_registar_presenca_envia_ao_backend_com_o_token(client, backend):
+    backend.status, backend.body = 200, {"saved": 3, "ignored": []}
+    assert client.register_attendance({10: True, 11: False, 12: False}) == 3
+    [request] = backend.requests
+    assert request.url.path == "/api/v1/attendance"
+    assert request.headers["Authorization"] == f"Bearer {TOKEN}"
+    assert json.loads(request.content) == {"outcomes": [
+        {"appointment_id": 10, "no_show": True}, {"appointment_id": 11, "no_show": False},
+        {"appointment_id": 12, "no_show": False}]}
+    assert client.db.updates == []          # o frontend já não grava diretamente
+
+
+def test_registar_presenca_com_erro_do_backend(client, backend):
+    backend.status, backend.body = 500, {"error": "Erro interno ao guardar as presenças", "saved": 0}
+    with pytest.raises(BackendError) as e:
+        client.register_attendance({10: True})
+    assert e.value.status == 500 and e.value.message == "Erro interno ao guardar as presenças"

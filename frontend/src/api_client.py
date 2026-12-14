@@ -16,8 +16,9 @@ class BackendError(Exception):
 
 class APIClient:
     """
-    Leituras e registo de presenças: Supabase com a publishable key (o RLS limita o que se pode fazer).
-    Criar consultas: backend, que valida, calcula a previsão e grava tudo numa transação.
+    Leituras: Supabase com a publishable key (o RLS limita o que se pode fazer).
+    Escritas: backend. Criar consultas (valida, calcula a previsão e grava tudo numa transação) e registar
+    presenças (grava e publica o resultado no Kafka).
     """
     def __init__(self, http: httpx.Client | None = None):
         url = os.environ.get("SUPABASE_URL")
@@ -80,24 +81,26 @@ class APIClient:
         Cria a consulta no backend (POST /api/v1/predict-and-save). patient_data só para pacientes novos.
         Devolve {"appointment_id", "probability", "predicted_no_show"}; em caso de erro lança BackendError.
         """
-        # get_session() renova o token se tiver expirado
-        session = self.db.auth.get_session()
-        if session is None:
-            raise BackendError("A sessão expirou. Volta a entrar.", 401)
-
         payload = {
             "patient_id": patient_id,
             "is_new_patient": patient_data is not None,
             "patient_data": patient_data,
             "appointment_data": {"appointment_day": appointment_day.isoformat(), "sms_received": sms_received},
         }
+        return self._post("/api/v1/predict-and-save", payload, expected_status=201)
+
+    def _post(self, path: str, payload: dict, expected_status: int) -> dict:
+        """POST autenticado ao backend com o token da sessão. Em caso de erro lança BackendError."""
+        # get_session() renova o token se tiver expirado
+        session = self.db.auth.get_session()
+        if session is None:
+            raise BackendError("A sessão expirou. Volta a entrar.", 401)
         try:
-            res = self.http.post("/api/v1/predict-and-save", json=payload,
-                                 headers={"Authorization": f"Bearer {session.access_token}"})
+            res = self.http.post(path, json=payload, headers={"Authorization": f"Bearer {session.access_token}"})
         except httpx.HTTPError:
             raise BackendError("Não foi possível contactar o serviço de previsões. Tenta novamente mais tarde.")
 
-        if res.status_code == 201:
+        if res.status_code == expected_status:
             return res.json()
         raise BackendError(self._backend_error_message(res), res.status_code)
 
@@ -128,12 +131,10 @@ class APIClient:
 
     def register_attendance(self, no_shows: dict[int, bool]) -> int:
         """
-        Grava se cada paciente faltou (True) ou veio (False), com dois updates (um por valor).
-        O RLS só deixa alterar a coluna no_show de consultas que já aconteceram. Devolve quantas foram gravadas.
+        Grava no backend (POST /api/v1/attendance) se cada paciente faltou (True) ou veio (False).
+        O backend só grava consultas que já aconteceram. Devolve quantas foram gravadas; em caso de erro
+        lança BackendError.
         """
-        saved = 0
-        for value in (True, False):
-            ids = [appointment_id for appointment_id, no_show in no_shows.items() if bool(no_show) == value]
-            if ids:
-                saved += len(self.db.table("appointments").update({"no_show": value}).in_("appointment_id", ids).execute().data)
-        return saved
+        payload = {"outcomes": [{"appointment_id": int(appointment_id), "no_show": bool(no_show)}
+                                for appointment_id, no_show in no_shows.items()]}
+        return self._post("/api/v1/attendance", payload, expected_status=200)["saved"]

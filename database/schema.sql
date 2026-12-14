@@ -155,15 +155,12 @@ CREATE POLICY "Ler consultas" ON appointments
 DROP POLICY IF EXISTS "Criar pacientes" ON patients;
 DROP POLICY IF EXISTS "Criar consultas" ON appointments;
 
--- Registar presença/falta: só a coluna no_show, e só em consultas que já aconteceram.
--- O Supabase dá UPDATE à tabela inteira por omissão; tira-se e dá-se só na coluna.
+-- Presenças/faltas também só pelo backend (POST /api/v1/attendance): só grava consultas que já aconteceram
+-- e publica o resultado no Kafka. O Supabase dá UPDATE à tabela inteira por omissão; tira-se ao frontend.
+-- O GRANT de coluna e a política são de uma versão anterior, em que o frontend gravava diretamente.
 REVOKE UPDATE ON appointments FROM authenticated;
-GRANT UPDATE (no_show) ON appointments TO authenticated;
+REVOKE UPDATE (no_show) ON appointments FROM authenticated;
 DROP POLICY IF EXISTS "Registar presença" ON appointments;
-CREATE POLICY "Registar presença" ON appointments
-    FOR UPDATE TO authenticated
-    USING (appointment_day <= current_date)
-    WITH CHECK (appointment_day <= current_date);
 
 DROP POLICY IF EXISTS "Ler previsões" ON predictions;
 CREATE POLICY "Ler previsões" ON predictions

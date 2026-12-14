@@ -9,6 +9,7 @@ from core.events import create_publisher
 from core.ml_engine import MLEngine
 from core.model_registry import download_model
 from api.v1_appointments import appointments_bp
+from api.v1_attendance import attendance_bp
 
 def create_app(db: Client | None = None, events=None):
     """db e events permitem passar outros clientes (ex.: nos testes); por omissão ligam ao Supabase do .env
@@ -46,6 +47,7 @@ def create_app(db: Client | None = None, events=None):
 
     # Registar as rotas da API
     app.register_blueprint(appointments_bp, url_prefix="/api/v1")
+    app.register_blueprint(attendance_bp, url_prefix="/api/v1")
 
     # Rota de segurança
     @app.route("/health", methods=["GET"])

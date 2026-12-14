@@ -169,17 +169,30 @@ def test_neighbourhood_stats_so_conta_consultas_que_ja_aconteceram(db):
     assert rows == [("CENTRO", 2, 1)]
 
 
-# ---------------------------------------------------------------- registar presença (RLS)
+# ---------------------------------------------------------------- registar presença (só pelo backend)
 
-def test_rececionista_regista_presenca_so_em_consultas_passadas(db):
-    db.execute("""INSERT INTO appointments (appointment_id, patient_id, scheduled_at, appointment_day) VALUES
-                  (901, 7, '2016-04-01', '2016-04-02'), (902, 7, now(), current_date + 30)""")
-    with db.transaction():
+@pytest.mark.parametrize("sql", [
+    "UPDATE appointments SET no_show = true WHERE appointment_id = 901",
+    "UPDATE appointments SET appointment_day = '2016-05-01' WHERE appointment_id = 901",
+])
+def test_frontend_nao_altera_consultas(db, sql):
+    """Presenças e faltas entram pelo backend (POST /api/v1/attendance), que publica o resultado no Kafka."""
+    db.execute("INSERT INTO appointments (appointment_id, patient_id, scheduled_at, appointment_day) "
+               "VALUES (901, 7, '2016-04-01', '2016-04-02')")
+    with pytest.raises(errors.InsufficientPrivilege), db.transaction():
         as_role(db, "authenticated")
-        db.execute("UPDATE appointments SET no_show = true WHERE appointment_id IN (901, 902)")
-    rows = db.execute("SELECT appointment_id, no_show FROM appointments WHERE appointment_id IN (901, 902) "
-                      "ORDER BY 1").fetchall()
-    assert rows == [(901, True), (902, None)]
+        db.execute(sql)
+
+
+def test_schema_tira_o_update_de_uma_versao_anterior(database_factory):
+    """Numa BD com o GRANT de coluna antigo, correr o schema outra vez tira-o."""
+    uri = database_factory()
+    with psycopg.connect(uri, autocommit=True) as conn:
+        conn.execute("GRANT UPDATE (no_show) ON appointments TO authenticated")
+        conn.execute((PROJECT_ROOT / "database" / "schema.sql").read_text(encoding="utf-8"))
+        privilege = conn.execute(
+            "SELECT has_column_privilege('authenticated', 'appointments', 'no_show', 'UPDATE')").fetchone()[0]
+    assert privilege is False
 
 
 @pytest.mark.parametrize("sql", [
@@ -192,10 +205,3 @@ def test_frontend_nao_insere_diretamente(db, sql):
         as_role(db, "authenticated")
         db.execute(sql)
 
-
-def test_rececionista_nao_pode_alterar_outras_colunas(db):
-    db.execute("INSERT INTO appointments (appointment_id, patient_id, scheduled_at, appointment_day) "
-               "VALUES (903, 7, '2016-04-01', '2016-04-02')")
-    with pytest.raises(errors.InsufficientPrivilege), db.transaction():
-        as_role(db, "authenticated")
-        db.execute("UPDATE appointments SET appointment_day = '2016-05-01' WHERE appointment_id = 903")
