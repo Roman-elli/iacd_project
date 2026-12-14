@@ -11,3 +11,4 @@ resources:
   - kafka.yaml
   - kafka-topics.yaml
   - generator.yaml
+  - spark-event-metrics.yaml

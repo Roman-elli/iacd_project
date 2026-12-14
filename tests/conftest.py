@@ -1,6 +1,6 @@
 """Configuração partilhada dos testes.
 
-- Põe no sys.path as pastas de código (backend/src, frontend/src, mlops, database, generator/src).
+- Põe no sys.path as pastas de código (backend/src, frontend/src, mlops, database, generator/src, spark/jobs).
 - Substitui o pacote `supabase` por um stub em memória: nenhum teste fala com a BD real.
 - Desativa o load_dotenv para que o .env real (com chaves) nunca seja carregado.
 """
@@ -16,7 +16,7 @@ sys.path.insert(0, str(TESTS_DIR))
 
 from helpers import PROJECT_ROOT, make_raw_appointments  # noqa: E402
 
-for sub in ("backend/src", "frontend/src", "mlops", "database", "generator/src"):
+for sub in ("backend/src", "frontend/src", "mlops", "database", "generator/src", "spark/jobs"):
     sys.path.insert(0, str(PROJECT_ROOT / sub))
 
 # --- .env real nunca é lido nos testes ---

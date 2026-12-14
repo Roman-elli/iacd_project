@@ -7,5 +7,7 @@
 !mlops/src
 !mlops/assets/appointments_dataset.csv
 !shared
+!spark/requirements.txt
+!spark/jobs
 **/__pycache__
 **/*.egg-info
