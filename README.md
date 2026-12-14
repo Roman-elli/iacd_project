@@ -15,6 +15,9 @@ flowchart LR
     B -- "secret key<br/>RPC transacional" --> S
     B -- "eventos<br/>(se KAFKA_BOOTSTRAP_SERVERS)" --> K[["Kafka<br/>appointments<br/>appointment-outcomes"]]
     G["Gerador<br/>dataset real como<br/>hospitais 1..7"] -- "consultas e resultados" --> K
+    K -- "lido em lote<br/>(CronJob diário)" --> P["Spark<br/>event_metrics.py"]
+    M -- "modelo" --> P
+    P -- "previsões, métricas<br/>e drift" --> Q[("Parquet<br/>volume spark-data")]
     B -- carrega --> M[["Artefactos do modelo<br/>model.pkl + metadados"]]
     N["MLOps<br/>notebook + src/"] -- gera --> M
     L["database/load_data.py"] -- "carrega o CSV" --> S
@@ -26,6 +29,7 @@ flowchart LR
 | **Backend** | [backend/](backend/) | API Flask. Valida o pedido, autentica o utilizador, calcula as features, chama o modelo e grava paciente, consulta e previsão numa só transação. Regista presenças e faltas. Publica as consultas e os resultados no Kafka. |
 | **Base de dados** | [database/](database/) | Schema do Supabase (tabelas, vistas, função transacional, RLS) e script de carga do CSV. |
 | **Gerador** | [generator/](generator/) | Reproduz o dataset real no Kafka como se fossem consultas de outros hospitais (1..7; a app é o 0): marcações agora, com a antecedência original, e o resultado real quando a consulta "acontece", com o tempo comprimido. Dá volume ao Kafka e dados ao Spark para medir o modelo. |
+| **Spark** | [spark/](spark/) | Job em lote que lê os tópicos do Kafka, pontua as consultas do gerador, junta cada marcação ao seu resultado e calcula as métricas do modelo (contra o teste do treino) e o *drift* das entradas (NFR-05). Escreve Parquet; corre num CronJob diário, com os executores em pods. |
 | **Frontend** | [frontend/](frontend/) | App Streamlit: login; nova consulta (via backend, mostra logo a pontuação de risco); lista de previsões com filtros e exportação CSV; registo de presenças. |
 | **Testes** | [tests/](tests/) | Testes unitários e de contrato entre as partes (ver [Testes](#testes)). |
 
@@ -46,9 +50,9 @@ pacientes e o risco dos bairros usados nas previsões seguintes.
 
 ### Eventos no Kafka
 
-O Kafka recebe as consultas e os resultados de dois produtores. Para já ninguém os consome: o próximo passo é o Spark,
-que junta cada marcação ao seu resultado para medir o modelo e detetar *drift*. A BD continua a ser a fonte de verdade
-da app; o Kafka é uma cópia dos acontecimentos.
+O Kafka recebe as consultas e os resultados de dois produtores. Quem os consome é o [job Spark](spark/), uma vez por
+dia e em lote (sem streaming): junta cada marcação ao seu resultado para medir o modelo e detetar *drift*. A BD
+continua a ser a fonte de verdade da app; o Kafka é uma cópia dos acontecimentos.
 
 | Produtor | Hospital | `appointments` (`AppointmentScheduled`) | `appointment-outcomes` (`AppointmentOutcome`) |
 |---|---|---|---|
@@ -80,7 +84,7 @@ com poucas consultas não fiquem com 0% ou 100%. A API aplica a mesma fórmula �
 valor atualiza-se sozinho à medida que se registam presenças.
 
 O código que o treino e a API têm de partilhar está no pacote [shared/](shared/) (`noshow_shared`), que o backend,
-o mlops, o gerador e, mais tarde, os jobs Spark importam:
+o mlops, o gerador e o job Spark importam:
 
 | Módulo | Conteúdo |
 |---|---|
@@ -172,9 +176,13 @@ mlops/
   src/                    config, pipeline (limpeza), train (features, avaliação temporal, exportação), analyze,
                           run_training (script e run_experiment), tracking (MLflow)
   results/                modelos, gráficos e base do MLflow gerados (não vão para o git)
+spark/
+  Dockerfile              imagem dos jobs Spark (Python 3.12 + Spark 4.3 + conector Kafka + modelo)
+  jobs/event_metrics.py   job em lote: Kafka → previsões, métricas e drift em Parquet
+  jobs/monitoring.py      a parte sem Spark: pontuar, ROC-AUC, PSI e veredicto da NFR-05
 shared/noshow_shared/     código partilhado: features, risco do bairro, eventos do Kafka
 tests/                    pytest
-infra/k8s/                manifestos do minikube: backend, frontend, Ingress, Kafka e gerador
+infra/k8s/                manifestos do minikube: backend, frontend, Ingress, Kafka, gerador e job Spark
 infra/docker-compose.yml  backend + frontend em contentores; com --profile train, também mlflow + mlops
                           (backend e mlops são construídos a partir da raiz, por causa do shared/)
 infra/mlflow/Dockerfile   servidor MLflow

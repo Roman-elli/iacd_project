@@ -1,6 +1,6 @@
 # Kubernetes (minikube)
 
-Backend (2 réplicas), frontend, Kafka e gerador no namespace `no-show-predictor`. O Supabase continua fora do cluster.
+Backend (2 réplicas), frontend, Kafka, gerador e job Spark no namespace `no-show-predictor`. O Supabase continua fora do cluster.
 
 | Ficheiro | O que cria |
 |---|---|
@@ -12,6 +12,7 @@ Backend (2 réplicas), frontend, Kafka e gerador no namespace `no-show-predictor
 | `kafka.yaml` | Kafka com 1 broker em modo KRaft (StatefulSet, heap de 512 MB, volume de 2 GB); os clientes usam `kafka:9092` |
 | `kafka-topics.yaml` | Job que cria os tópicos `appointments` e `appointment-outcomes` (3 partições cada) |
 | `generator.yaml` | Deployment do gerador: 2 marcações/s dos hospitais 1..7 e os resultados, 10 s por dia de antecedência (ver [generator/](../../generator/)) |
+| `spark-event-metrics.yaml` | CronJob diário (3h UTC) do job Spark que lê o Kafka: previsões, métricas e drift em Parquet no volume `spark-data`; ServiceAccount e Role para o driver criar o pod do executor (ver [spark/](../../spark/)) |
 | `kustomization.yaml` | Junta os anteriores: `kubectl apply -k infra/k8s` |
 
 O Secret `supabase` não está no git: cria-se a partir do `.env`.
@@ -32,9 +33,11 @@ docker compose -f infra/docker-compose.yml build backend frontend
 docker tag infra-backend:latest noshow-backend:0.3
 docker tag infra-frontend:latest noshow-frontend:0.2
 docker build -f generator/Dockerfile -t noshow-generator:0.1 .
+docker build -f spark/Dockerfile -t noshow-spark:0.1 .
 minikube image load noshow-backend:0.3
 minikube image load noshow-frontend:0.2
 minikube image load noshow-generator:0.1
+minikube image load noshow-spark:0.1
 
 # 3. Namespace, volume do modelo e Secret
 kubectl apply -f infra/k8s/namespace.yaml -f infra/k8s/models-pvc.yaml
@@ -48,7 +51,7 @@ for f in model.pkl model_meta.json neighbourhood_risk.json; do kubectl cp "$f" "
 cd -
 kubectl delete pod model-loader -n no-show-predictor
 
-# 5. Backend, frontend, Ingress, Kafka e gerador (o Job dos tópicos espera pelo broker)
+# 5. Backend, frontend, Ingress, Kafka, gerador e CronJob do Spark (o Job dos tópicos espera pelo broker)
 kubectl apply -k infra/k8s
 kubectl rollout status deploy/backend -n no-show-predictor
 kubectl get pods -n no-show-predictor
@@ -74,7 +77,8 @@ minikube image load noshow-backend:0.4
 kubectl apply -k infra/k8s
 ```
 
-O gerador não está no compose: `docker build -f generator/Dockerfile -t noshow-generator:0.2 .` e o resto igual.
+O gerador e o Spark não estão no compose: `docker build -f generator/Dockerfile -t noshow-generator:0.2 .` (ou
+`spark/Dockerfile`, `noshow-spark`) e o resto igual.
 
 ## Verificar
 
@@ -107,5 +111,15 @@ kubectl exec -n no-show-predictor deploy/generator -- python generator.py --rate
 Os resultados ainda por sair quando o pod pára perdem-se, como consultas que ninguém registou. A distribuição pelas
 partições está em [Eventos no Kafka](../../README.md#eventos-no-kafka).
 
+Job Spark (métricas e drift):
+
+```bash
+kubectl create job -n no-show-predictor --from=cronjob/spark-event-metrics spark-event-metrics-manual   # correr já
+kubectl get pods -n no-show-predictor -w        # o executor (event-metrics-exec-1) aparece e desaparece
+kubectl logs -n no-show-predictor job/spark-event-metrics-manual   # tabelas das métricas e do drift no fim
+kubectl delete job -n no-show-predictor spark-event-metrics-manual
+```
+
 Medido a 14/12: cada pod do backend gasta ~270 MiB, o frontend ~50 MiB, o Kafka ~450 MiB e o gerador ~105 MiB
 (3m de CPU a 2 marcações/s; a carga rápida de 2000 consultas demorou 0,4 s).
+O job Spark (com ~13 mil consultas) demorou ~1,5 min; o pod do driver chegou a ~370 MiB e o do executor a ~260 MiB.
