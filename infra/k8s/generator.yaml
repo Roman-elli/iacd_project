@@ -1,0 +1,33 @@
+# Gerador: reproduz o dataset real no Kafka como consultas dos hospitais 1..7 (a app é o hospital 0).
+# 7 para as 3 partições receberem mensagens (ver "Eventos no Kafka" no README da raiz).
+# Não tem porta nem probes: só publica. Pausar: kubectl scale deploy/generator -n no-show-predictor --replicas=0
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: generator
+  namespace: no-show-predictor
+  labels: {app: generator}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: generator}
+  template:
+    metadata:
+      labels: {app: generator}
+    spec:
+      containers:
+        - name: generator
+          image: noshow-generator:0.1   # construída localmente e carregada com "minikube image load"
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: kafka:9092
+            - name: GENERATOR_HOSPITALS
+              value: "7"
+            - name: GENERATOR_RATE              # marcações por segundo (~170 mil por dia)
+              value: "2"
+            - name: GENERATOR_SECONDS_PER_DAY   # 1 dia de antecedência = 10 s: metade dos resultados sai em menos de 1 min
+              value: "10"
+          resources:
+            requests: {cpu: 50m, memory: 192Mi}
+            limits: {cpu: 500m, memory: 384Mi}

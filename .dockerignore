@@ -1,8 +1,11 @@
 *
 !backend/requirements.txt
 !backend/src
+!generator/requirements.txt
+!generator/src
 !mlops/requirements.txt
 !mlops/src
+!mlops/assets/appointments_dataset.csv
 !shared
 **/__pycache__
 **/*.egg-info

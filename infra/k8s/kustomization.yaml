@@ -10,3 +10,4 @@ resources:
   - ingress.yaml
   - kafka.yaml
   - kafka-topics.yaml
+  - generator.yaml
