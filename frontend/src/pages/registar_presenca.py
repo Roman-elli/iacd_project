@@ -2,6 +2,8 @@ import streamlit as st
 import pandas as pd
 from datetime import date
 
+from api_client import BackendError
+
 if "user_id" not in st.session_state:
     st.switch_page("app.py")
 
@@ -46,5 +48,10 @@ edited = st.data_editor(
 no_shows = {int(appointment_id): bool(no_show) for appointment_id, no_show in zip(edited["appointment_id"], edited["no_show"])}
 missed = sum(no_shows.values())
 if st.button(f"Guardar ({len(no_shows) - missed} presenças, {missed} faltas)", type="primary"):
-    st.session_state.attendance_saved = (api.register_attendance(no_shows), len(no_shows))
+    try:
+        with st.spinner("A guardar..."):
+            st.session_state.attendance_saved = (api.register_attendance(no_shows), len(no_shows))
+    except BackendError as e:
+        st.error(e.message)
+        st.stop()
     st.rerun()

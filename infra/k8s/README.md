@@ -28,10 +28,10 @@ minikube addons enable metrics-server
 
 # 2. Imagens: construídas no Docker e carregadas no minikube (que usa containerd e não as vê)
 docker compose -f infra/docker-compose.yml build backend frontend
-docker tag infra-backend:latest noshow-backend:0.2
-docker tag infra-frontend:latest noshow-frontend:0.1
-minikube image load noshow-backend:0.2
-minikube image load noshow-frontend:0.1
+docker tag infra-backend:latest noshow-backend:0.3
+docker tag infra-frontend:latest noshow-frontend:0.2
+minikube image load noshow-backend:0.3
+minikube image load noshow-frontend:0.2
 
 # 3. Namespace, volume do modelo e Secret
 kubectl apply -f infra/k8s/namespace.yaml -f infra/k8s/models-pvc.yaml
@@ -66,8 +66,8 @@ Alternativa: `minikube tunnel` num terminal à parte e a app fica em http://127.
 
 ```bash
 docker compose -f infra/docker-compose.yml build backend      # ou frontend
-docker tag infra-backend:latest noshow-backend:0.3          # versão nova: subir também a tag em backend.yaml
-minikube image load noshow-backend:0.3
+docker tag infra-backend:latest noshow-backend:0.4          # versão nova: subir também a tag em backend.yaml
+minikube image load noshow-backend:0.4
 kubectl apply -k infra/k8s
 ```
 

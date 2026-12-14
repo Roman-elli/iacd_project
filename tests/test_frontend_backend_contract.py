@@ -57,3 +57,13 @@ def test_paciente_inexistente(frontend):
     with pytest.raises(BackendError) as e:
         frontend.create_appointment(12345, NEXT_WEEK, False)
     assert e.value.status == 404
+
+
+def test_registar_presenca_de_ponta_a_ponta(frontend, db):
+    past, future = (date.today() - timedelta(days=1)).isoformat(), NEXT_WEEK.isoformat()
+    db.tables["appointments"] = [
+        {"appointment_id": 20, "patient_id": 7, "appointment_day": past, "no_show": None},
+        {"appointment_id": 21, "patient_id": 7, "appointment_day": future, "no_show": None},
+    ]
+    assert frontend.register_attendance({20: True, 21: False}) == 1
+    assert {r["appointment_id"]: r["no_show"] for r in db.tables["appointments"]} == {20: True, 21: None}

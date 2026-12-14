@@ -10,9 +10,10 @@ O modelo é treinado com o dataset público [Medical Appointment No Shows](https
 ```mermaid
 flowchart LR
     U([Funcionário]) --> F["Frontend<br/>Streamlit"]
-    F -- "login, leituras e registo de presenças<br/>(publishable key + RLS)" --> S[("Supabase<br/>Postgres + Auth")]
-    F -- "POST /api/v1/predict-and-save<br/>(token de sessão)" --> B["Backend<br/>Flask"]
+    F -- "login e leituras<br/>(publishable key + RLS)" --> S[("Supabase<br/>Postgres + Auth")]
+    F -- "POST /api/v1/predict-and-save<br/>POST /api/v1/attendance<br/>(token de sessão)" --> B["Backend<br/>Flask"]
     B -- "secret key<br/>RPC transacional" --> S
+    B -- "eventos<br/>(se KAFKA_BOOTSTRAP_SERVERS)" --> K[["Kafka<br/>appointments<br/>appointment-outcomes"]]
     B -- carrega --> M[["Artefactos do modelo<br/>model.pkl + metadados"]]
     N["MLOps<br/>notebook + src/"] -- gera --> M
     L["database/load_data.py"] -- "carrega o CSV" --> S
@@ -21,7 +22,7 @@ flowchart LR
 | Componente | Pasta | O que faz |
 |---|---|---|
 | **MLOps** | [mlops/](mlops/) | Limpa os dados, cria features, otimiza 5 modelos com Optuna, avalia-os e exporta o escolhido (LightGBM) para `mlops/results/models/`. Corre pelo notebook ou por `python -m src.run_training` (também em Docker) e regista cada treino no MLflow. |
-| **Backend** | [backend/](backend/) | API Flask. Valida o pedido, autentica o utilizador, calcula as features, chama o modelo e grava paciente, consulta e previsão numa só transação. |
+| **Backend** | [backend/](backend/) | API Flask. Valida o pedido, autentica o utilizador, calcula as features, chama o modelo e grava paciente, consulta e previsão numa só transação. Regista presenças e faltas. Publica as consultas e os resultados no Kafka. |
 | **Base de dados** | [database/](database/) | Schema do Supabase (tabelas, vistas, função transacional, RLS) e script de carga do CSV. |
 | **Frontend** | [frontend/](frontend/) | App Streamlit: login; nova consulta (via backend, mostra logo a pontuação de risco); lista de previsões com filtros e exportação CSV; registo de presenças. |
 | **Testes** | [tests/](tests/) | Testes unitários e de contrato entre as partes (ver [Testes](#testes)). |
@@ -37,8 +38,9 @@ flowchart LR
 5. Grava tudo com a função `create_appointment_with_prediction`: ou fica tudo gravado, ou nada.
 6. O frontend mostra a pontuação e, se passar o threshold do modelo, sugere confirmar a consulta com o paciente.
 
-Depois da consulta, a página **Registar presença** grava quem faltou (`no_show`). Esses registos alimentam o histórico
-dos pacientes e o risco dos bairros usados nas previsões seguintes.
+Depois da consulta, a página **Registar presença** envia ao backend (`POST /api/v1/attendance`) quem faltou e quem veio.
+O backend grava `no_show` e publica um `AppointmentOutcome` por consulta. Esses registos alimentam o histórico dos
+pacientes e o risco dos bairros usados nas previsões seguintes.
 
 ### Contrato entre o treino e a API
 
@@ -124,6 +126,7 @@ backend/src/
   app.py                  create_app(): cliente Supabase, MLEngine e rotas
   api/auth.py             require_auth: valida o token de sessão
   api/v1_appointments.py  POST /api/v1/predict-and-save
+  api/v1_attendance.py    POST /api/v1/attendance
   core/ml_engine.py       carrega os artefactos e prevê
   domain/schemas.py       validação dos pedidos (pydantic)
 database/
@@ -133,7 +136,7 @@ frontend/
   Dockerfile              imagem do Streamlit
 frontend/src/
   app.py                  login e página inicial
-  api_client.py           leituras e presenças no Supabase; criação de consultas no backend
+  api_client.py           leituras no Supabase; criação de consultas e presenças no backend
   pages/                  nova_consulta.py, previsoes.py, registar_presenca.py
 mlops/
   Dockerfile              imagem do treino (python -m src.run_training)
@@ -334,6 +337,25 @@ Cabeçalho `Authorization: Bearer <access_token da sessão Supabase>`.
 | 409 | Número de paciente já usado, ou perfil do utilizador em falta |
 | 500 | Erro interno (o detalhe fica só no log do servidor) |
 
+### `POST /api/v1/attendance`
+
+Cabeçalho `Authorization: Bearer <access_token da sessão Supabase>`. Regista se cada paciente faltou (`true`) ou veio
+(`false`); de 1 a 500 consultas, cada uma só uma vez.
+
+```json
+{ "outcomes": [ { "appointment_id": 10, "no_show": true }, { "appointment_id": 11, "no_show": false } ] }
+```
+
+Só grava consultas que já aconteceram (dia até hoje, em UTC). As outras, e as que não existem, vêm em `ignored`. Por
+cada consulta gravada publica um `AppointmentOutcome` no tópico `appointment-outcomes`.
+
+| Código | Quando |
+|---|---|
+| 200 | `{"saved": 1, "ignored": [11]}` |
+| 400 | Corpo inválido, lista vazia ou com mais de 500, consulta repetida |
+| 401 | Sem token ou sessão inválida |
+| 500 | Erro interno; `saved` diz quantas ficaram gravadas antes do erro |
+
 ### `GET /health`
 
 Verificação simples de que a API está no ar.
@@ -350,8 +372,8 @@ Verificação simples de que a API está no ar.
 | `neighbourhood_stats` | Vista com faltas por bairro (só consultas passadas), usada pelo backend |
 | `create_appointment_with_prediction` | Função transacional; só o backend (service role) a pode chamar |
 
-Com RLS ativo, qualquer utilizador com login lê os dados e só pode alterar a coluna `no_show` de consultas que já
-aconteceram. Pacientes e consultas só são criados pelo backend, através da função transacional. O backend usa a secret
+Com RLS ativo, qualquer utilizador com login lê os dados, mas não escreve: pacientes e consultas são criados pelo
+backend, através da função transacional, e as presenças também passam pelo backend. O backend usa a secret
 key, que ignora o RLS, e por isso exige sempre um token válido.
 
 ## Dataset e licença

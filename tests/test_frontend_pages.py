@@ -6,8 +6,12 @@ import pytest
 pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
+import httpx  # noqa: E402
+
 from api_client import APIClient, BackendError  # noqa: E402
-from fakes import FakeSupabase  # noqa: E402
+from core.ml_engine import MLEngine  # noqa: E402
+from fakes import FakeMLEngine, FakePublisher, FakeSupabase  # noqa: E402
+from test_backend_api import load_backend_app  # noqa: E402
 from helpers import PROJECT_ROOT  # noqa: E402
 
 FRONTEND = PROJECT_ROOT / "frontend" / "src"
@@ -116,10 +120,16 @@ def attendance_api(monkeypatch, day=None):
         {"appointment_id": 2, "appointment_day": day, "patient_id": 3, "gender": "M", "age": 50,
          "neighbourhood": "CENTRO", "probability": 0.1, "no_show": None},
     ]
-    api = APIClient()
-    api.db = FakeSupabase({"appointment_overview": overview})
+    db = FakeSupabase({"appointment_overview": overview})
     # Como na BD real, a vista mostra logo o que se grava na tabela
-    api.db.tables["appointments"] = api.db.tables["appointment_overview"]
+    db.tables["appointments"] = db.tables["appointment_overview"]
+    db.auth.session_token = "token"
+    db.auth.users["token"] = USER_ID
+    # O registo passa pelo backend verdadeiro (Flask via WSGI), com a mesma BD em memória
+    monkeypatch.setattr(MLEngine, "_instance", FakeMLEngine())
+    backend = load_backend_app().create_app(db=db, events=FakePublisher())
+    api = APIClient(http=httpx.Client(base_url="http://backend", transport=httpx.WSGITransport(app=backend)))
+    api.db = db
     return api
 
 

@@ -30,3 +30,21 @@ class NewAppointmentRequest(BaseModel):
         if self.is_new_patient and self.patient_data is None:
             raise ValueError("patient_data é obrigatório para um paciente novo")
         return self
+
+
+class AttendanceItem(BaseModel):
+    appointment_id: int = Field(..., gt=0, le=2**63 - 1)
+    no_show: bool  # True = faltou, False = veio
+
+
+class AttendanceRequest(BaseModel):
+    # Uma página de "Registar presença" (o frontend lista até 500 consultas por dia)
+    outcomes: list[AttendanceItem] = Field(..., min_length=1, max_length=500)
+
+    @field_validator("outcomes")
+    @classmethod
+    def one_per_appointment(cls, outcomes: list[AttendanceItem]) -> list[AttendanceItem]:
+        ids = [o.appointment_id for o in outcomes]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Cada consulta só pode aparecer uma vez")
+        return outcomes
