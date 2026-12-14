@@ -1,6 +1,6 @@
 # Kubernetes (minikube)
 
-Backend (2 réplicas) e frontend no namespace `no-show-predictor`. O Supabase continua fora do cluster.
+Backend (2 réplicas), frontend e Kafka no namespace `no-show-predictor`. O Supabase continua fora do cluster.
 
 | Ficheiro | O que cria |
 |---|---|
@@ -9,6 +9,8 @@ Backend (2 réplicas) e frontend no namespace `no-show-predictor`. O Supabase co
 | `backend.yaml` | Deployment com 2 réplicas, probes em `/health` e limites de CPU/memória; Service interno `backend:5000` |
 | `frontend.yaml` | Deployment do Streamlit, que chama `http://backend:5000`; Service `frontend:8501` |
 | `ingress.yaml` | Ingress (nginx) que leva tudo para o frontend |
+| `kafka.yaml` | Kafka com 1 broker em modo KRaft (StatefulSet, heap de 512 MB, volume de 2 GB); os clientes usam `kafka:9092` |
+| `kafka-topics.yaml` | Job que cria os tópicos `appointments` e `appointment-outcomes` (3 partições cada) |
 | `kustomization.yaml` | Junta os anteriores: `kubectl apply -k infra/k8s` |
 
 O Secret `supabase` não está no git: cria-se a partir do `.env`.
@@ -43,7 +45,7 @@ for f in model.pkl model_meta.json neighbourhood_risk.json; do kubectl cp "$f" "
 cd -
 kubectl delete pod model-loader -n no-show-predictor
 
-# 5. Backend, frontend e Ingress
+# 5. Backend, frontend, Ingress e Kafka (o Job dos tópicos espera pelo broker)
 kubectl apply -k infra/k8s
 kubectl rollout status deploy/backend -n no-show-predictor
 kubectl get pods -n no-show-predictor
@@ -77,4 +79,13 @@ kubectl top pods -n no-show-predictor                                          #
 kubectl delete pod -n no-show-predictor -l app=backend --wait=false            # NFR-06: o Deployment repõe as réplicas
 ```
 
-Medido a 14/12: cada pod do backend gasta ~270 MiB e o frontend ~50 MiB; o nó inteiro gasta ~1,6 GB.
+Kafka:
+
+```bash
+kubectl logs -n no-show-predictor job/kafka-topics                  # tópicos criados (até 10 min depois de terminar)
+kubectl exec -n no-show-predictor kafka-0 -- /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
+kubectl exec -it -n no-show-predictor kafka-0 -- /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server kafka:9092 --topic appointments --from-beginning   # ver os eventos a chegar (útil na demo)
+```
+
+Medido a 14/12: cada pod do backend gasta ~270 MiB, o frontend ~50 MiB e o Kafka ~390 MiB.

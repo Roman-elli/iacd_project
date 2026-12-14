@@ -8,3 +8,5 @@ resources:
   - backend.yaml
   - frontend.yaml
   - ingress.yaml
+  - kafka.yaml
+  - kafka-topics.yaml
