@@ -15,11 +15,15 @@ spec:
     spec:
       containers:
         - name: backend
-          image: noshow-backend:0.1     # construída localmente e carregada com "minikube image load"
+          image: noshow-backend:0.2     # construída localmente e carregada com "minikube image load"
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5000
           env:
+            - name: KAFKA_BOOTSTRAP_SERVERS   # cada consulta criada é publicada no tópico appointments
+              value: kafka:9092
+            - name: HOSPITAL_ID               # este hospital nos eventos; o gerador usa outros números
+              value: "0"
             - name: SUPABASE_URL
               valueFrom: {secretKeyRef: {name: supabase, key: SUPABASE_URL}}
             - name: SUPABASE_SECRET_KEY

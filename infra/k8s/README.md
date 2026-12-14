@@ -6,7 +6,7 @@ Backend (2 réplicas), frontend e Kafka no namespace `no-show-predictor`. O Supa
 |---|---|
 | `namespace.yaml` | Namespace `no-show-predictor` |
 | `models-pvc.yaml` | Volume `models` com os artefactos do modelo, montado só para leitura no backend em `/models` |
-| `backend.yaml` | Deployment com 2 réplicas, probes em `/health` e limites de CPU/memória; Service interno `backend:5000` |
+| `backend.yaml` | Deployment com 2 réplicas, probes em `/health` e limites de CPU/memória; publica cada consulta criada no Kafka; Service interno `backend:5000` |
 | `frontend.yaml` | Deployment do Streamlit, que chama `http://backend:5000`; Service `frontend:8501` |
 | `ingress.yaml` | Ingress (nginx) que leva tudo para o frontend |
 | `kafka.yaml` | Kafka com 1 broker em modo KRaft (StatefulSet, heap de 512 MB, volume de 2 GB); os clientes usam `kafka:9092` |
@@ -28,9 +28,9 @@ minikube addons enable metrics-server
 
 # 2. Imagens: construídas no Docker e carregadas no minikube (que usa containerd e não as vê)
 docker compose -f infra/docker-compose.yml build backend frontend
-docker tag infra-backend:latest noshow-backend:0.1
+docker tag infra-backend:latest noshow-backend:0.2
 docker tag infra-frontend:latest noshow-frontend:0.1
-minikube image load noshow-backend:0.1
+minikube image load noshow-backend:0.2
 minikube image load noshow-frontend:0.1
 
 # 3. Namespace, volume do modelo e Secret
@@ -66,9 +66,9 @@ Alternativa: `minikube tunnel` num terminal à parte e a app fica em http://127.
 
 ```bash
 docker compose -f infra/docker-compose.yml build backend      # ou frontend
-docker tag infra-backend:latest noshow-backend:0.1
-minikube image load --overwrite noshow-backend:0.1
-kubectl rollout restart deploy/backend -n no-show-predictor
+docker tag infra-backend:latest noshow-backend:0.3          # versão nova: subir também a tag em backend.yaml
+minikube image load noshow-backend:0.3
+kubectl apply -k infra/k8s
 ```
 
 ## Verificar

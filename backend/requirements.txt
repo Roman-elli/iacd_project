@@ -6,5 +6,7 @@ pandas==2.2.2
 joblib==1.4.2
 supabase==2.33.0
 python-dotenv==1.0.1
+# Publicar eventos no Kafka (só usado com KAFKA_BOOTSTRAP_SERVERS definido)
+confluent-kafka==2.16.2
 # Só para descarregar o modelo do MLflow (versão igual à do mlops e do servidor)
 mlflow-skinny==3.18.0

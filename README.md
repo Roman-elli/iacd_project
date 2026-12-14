@@ -208,6 +208,8 @@ Criar um `.env` na raiz (não vai para o git):
 | `DATABASE_URL` | `load_data.py` | Connection string do Postgres (Supabase → Connect → Session pooler) |
 | `MODELS_DIR` | backend (opcional) | Pasta dos artefactos; por omissão `mlops/results/models` (no Docker, `/models`) |
 | `MLFLOW_TRACKING_URI` | mlops, backend (opcional) | Servidor MLflow. No mlops, sem ele regista em `mlops/results/mlflow.db`. No backend, se estiver definido, o modelo vem do registry (alias `production`) em vez de `MODELS_DIR` |
+| `KAFKA_BOOTSTRAP_SERVERS` | backend (opcional) | Kafka onde o backend publica cada consulta criada (tópico `appointments`). Sem ele, não publica eventos. No Kubernetes: `kafka:9092` |
+| `HOSPITAL_ID` | backend (opcional) | Número deste hospital nos eventos do Kafka (e chave das mensagens); por omissão `0` |
 | `BACKEND_MLFLOW_URI` | docker compose (opcional) | Valor que o compose passa ao backend como `MLFLOW_TRACKING_URI` (ver [passo 8](#8-treinar-com-docker-e-mlflow)) |
 | `FLASK_DEBUG` | backend (opcional) | `1` para modo debug em desenvolvimento |
 

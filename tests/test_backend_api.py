@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from core.ml_engine import MLEngine
-from fakes import FakeMLEngine, FakeSupabase, PostgrestAPIError
+from fakes import FakeMLEngine, FakePublisher, FakeSupabase, PostgrestAPIError
 from helpers import PROJECT_ROOT, function_params, required_columns
 
 USER_ID = "00000000-0000-0000-0000-000000000001"
@@ -63,8 +63,13 @@ def engine(monkeypatch):
 
 
 @pytest.fixture
-def client(db, engine):
-    app = load_backend_app().create_app(db=db)
+def events():
+    return FakePublisher()
+
+
+@pytest.fixture
+def client(db, engine, events):
+    app = load_backend_app().create_app(db=db, events=events)
     app.config["TESTING"] = True
     return app.test_client()
 
@@ -274,3 +279,55 @@ def test_falha_ao_gravar_a_previsao_desfaz_paciente_e_consulta(client, db):
     assert r.status_code == 500
     assert db.tables["patients"] == [EXISTING_PATIENT]
     assert appointments_of(db, 50) == []
+
+
+# ---------------------------------------------------------------- eventos no Kafka
+
+def test_consulta_criada_publica_o_evento_da_marcacao(client, events):
+    data = post(client, body()).get_json()
+    [(topic, key, event)] = events.published
+    assert (topic, key) == ("appointments", "0")          # chave = hospital: os eventos dele ficam por ordem
+    assert event.source == "app" and event.hospital_id == 0
+    assert (event.appointment_id, event.patient_id) == (data["appointment_id"], 7)
+    assert (event.probability, event.predicted_no_show) == (0.42, False)
+    assert event.model_name == FakeMLEngine.model_name
+    assert event.patient.neighbourhood == "CENTRO" and event.patient.hipertension is True
+    assert event.scheduled_at.tzinfo is not None
+
+
+def test_evento_de_paciente_novo_leva_os_dados_do_pedido(client, events):
+    post(client, body(patient_id=50, new=True, patient_data=dict(NEW_PATIENT, neighbourhood=" bairro novo ")))
+    [(_, _, event)] = events.published
+    assert event.patient_id == 50 and event.patient.neighbourhood == "BAIRRO NOVO"
+
+
+def test_hospital_id_vem_do_ambiente(db, engine, events, monkeypatch):
+    monkeypatch.setenv("HOSPITAL_ID", "3")
+    app = load_backend_app().create_app(db=db, events=events)
+    post(app.test_client(), body())
+    [(_, key, event)] = events.published
+    assert (key, event.hospital_id) == ("3", 3)
+
+
+@pytest.mark.parametrize("make_request", [
+    lambda c: post(c, body(patient_id=12345)),                                   # 404
+    lambda c: post(c, body(new=True, patient_data=NEW_PATIENT)),                 # 409
+    lambda c: post(c, {"patient_id": 7}),                                        # 400
+    lambda c: post(c, body(), token="token-errado"),                             # 401
+])
+def test_pedidos_recusados_nao_publicam_eventos(client, events, make_request):
+    assert make_request(client).status_code >= 400
+    assert events.published == []
+
+
+def test_falha_ao_gravar_nao_publica_evento(client, db, events):
+    db.fail_on["predictions"] = PostgrestAPIError("violates check constraint", code="23514")
+    assert post(client, body()).status_code == 500
+    assert events.published == []
+
+
+def test_sem_kafka_configurado_a_api_funciona_sem_publicar(db, engine, monkeypatch):
+    monkeypatch.delenv("KAFKA_BOOTSTRAP_SERVERS", raising=False)
+    app = load_backend_app().create_app(db=db)
+    assert app.extensions["events"].enabled is False
+    assert post(app.test_client(), body()).status_code == 201
