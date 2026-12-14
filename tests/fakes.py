@@ -216,3 +216,15 @@ class FakeMLEngine:
         if self.error:
             raise self.error
         return self.probability
+
+
+class FakePublisher:
+    """Substitui o publicador do Kafka (backend/src/core/events.py): guarda (tópico, chave, evento)."""
+
+    enabled = True
+
+    def __init__(self):
+        self.published = []
+
+    def publish(self, topic, key, event):
+        self.published.append((topic, key, event))

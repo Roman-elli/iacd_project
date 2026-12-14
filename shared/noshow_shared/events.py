@@ -36,8 +36,11 @@ class AppointmentScheduled(BaseModel):
     scheduled_at: AwareDatetime
     appointment_day: date
     sms_received: bool
-    # Só a app a preenche (prevê no momento da marcação); os eventos do gerador são pontuados em lote
+    # Só a app os preenche (prevê no momento da marcação); os eventos do gerador são pontuados em lote.
+    # model_name e predicted_no_show (decisão com o threshold desse modelo) permitem medir cada versão do modelo
     probability: float | None = Field(default=None, ge=0, le=1)
+    model_name: str | None = None
+    predicted_no_show: bool | None = None
 
 
 class AppointmentOutcome(BaseModel):

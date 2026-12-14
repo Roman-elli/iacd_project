@@ -1,0 +1,30 @@
+# Cria os tópicos de noshow_shared/events.py (TOPIC_APPOINTMENTS, TOPIC_OUTCOMES). Idempotente (--if-not-exists):
+# o Job apaga-se 10 min depois de terminar e o próximo "kubectl apply -k" volta a criá-lo sem mal nenhum.
+# 3 partições por tópico: a chave das mensagens é o hospital, e o Spark lê as partições em paralelo.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-topics
+  namespace: no-show-predictor
+spec:
+  ttlSecondsAfterFinished: 600
+  backoffLimit: 10           # repete enquanto o broker ainda está a arrancar
+  template:
+    spec:
+      restartPolicy: OnFailure
+      enableServiceLinks: false
+      containers:
+        - name: kafka-topics
+          image: apache/kafka:4.1.0
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              for t in appointments appointment-outcomes; do
+                /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 \
+                  --create --if-not-exists --topic "$t" --partitions 3 --replication-factor 1
+              done
+              /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --describe
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 512Mi}

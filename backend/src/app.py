@@ -5,13 +5,19 @@ from supabase import Client, create_client
 
 load_dotenv()
 
+from core.events import create_publisher
 from core.ml_engine import MLEngine
 from core.model_registry import download_model
 from api.v1_appointments import appointments_bp
 
-def create_app(db: Client | None = None):
-    """db permite passar outro cliente (ex.: nos testes); por omissão liga ao Supabase do .env."""
+def create_app(db: Client | None = None, events=None):
+    """db e events permitem passar outros clientes (ex.: nos testes); por omissão ligam ao Supabase do .env
+    e ao Kafka de KAFKA_BOOTSTRAP_SERVERS (sem essa variável, os eventos não são publicados)."""
     app = Flask(__name__)
+
+    # Eventos para o Kafka (core/events.py). HOSPITAL_ID identifica este hospital nos eventos (o gerador usa outros)
+    app.extensions["events"] = events or create_publisher(os.environ.get("KAFKA_BOOTSTRAP_SERVERS"))
+    app.config["HOSPITAL_ID"] = int(os.environ.get("HOSPITAL_ID", "0"))
 
     # Cliente Supabase com a SECRET KEY: escreve sem RLS, por isso as rotas exigem login (api/auth.py)
     if db is None:

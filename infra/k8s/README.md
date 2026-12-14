@@ -1,14 +1,16 @@
 # Kubernetes (minikube)
 
-Backend (2 réplicas) e frontend no namespace `no-show-predictor`. O Supabase continua fora do cluster.
+Backend (2 réplicas), frontend e Kafka no namespace `no-show-predictor`. O Supabase continua fora do cluster.
 
 | Ficheiro | O que cria |
 |---|---|
 | `namespace.yaml` | Namespace `no-show-predictor` |
 | `models-pvc.yaml` | Volume `models` com os artefactos do modelo, montado só para leitura no backend em `/models` |
-| `backend.yaml` | Deployment com 2 réplicas, probes em `/health` e limites de CPU/memória; Service interno `backend:5000` |
+| `backend.yaml` | Deployment com 2 réplicas, probes em `/health` e limites de CPU/memória; publica cada consulta criada no Kafka; Service interno `backend:5000` |
 | `frontend.yaml` | Deployment do Streamlit, que chama `http://backend:5000`; Service `frontend:8501` |
 | `ingress.yaml` | Ingress (nginx) que leva tudo para o frontend |
+| `kafka.yaml` | Kafka com 1 broker em modo KRaft (StatefulSet, heap de 512 MB, volume de 2 GB); os clientes usam `kafka:9092` |
+| `kafka-topics.yaml` | Job que cria os tópicos `appointments` e `appointment-outcomes` (3 partições cada) |
 | `kustomization.yaml` | Junta os anteriores: `kubectl apply -k infra/k8s` |
 
 O Secret `supabase` não está no git: cria-se a partir do `.env`.
@@ -26,9 +28,9 @@ minikube addons enable metrics-server
 
 # 2. Imagens: construídas no Docker e carregadas no minikube (que usa containerd e não as vê)
 docker compose -f infra/docker-compose.yml build backend frontend
-docker tag infra-backend:latest noshow-backend:0.1
+docker tag infra-backend:latest noshow-backend:0.2
 docker tag infra-frontend:latest noshow-frontend:0.1
-minikube image load noshow-backend:0.1
+minikube image load noshow-backend:0.2
 minikube image load noshow-frontend:0.1
 
 # 3. Namespace, volume do modelo e Secret
@@ -43,7 +45,7 @@ for f in model.pkl model_meta.json neighbourhood_risk.json; do kubectl cp "$f" "
 cd -
 kubectl delete pod model-loader -n no-show-predictor
 
-# 5. Backend, frontend e Ingress
+# 5. Backend, frontend, Ingress e Kafka (o Job dos tópicos espera pelo broker)
 kubectl apply -k infra/k8s
 kubectl rollout status deploy/backend -n no-show-predictor
 kubectl get pods -n no-show-predictor
@@ -64,9 +66,9 @@ Alternativa: `minikube tunnel` num terminal à parte e a app fica em http://127.
 
 ```bash
 docker compose -f infra/docker-compose.yml build backend      # ou frontend
-docker tag infra-backend:latest noshow-backend:0.1
-minikube image load --overwrite noshow-backend:0.1
-kubectl rollout restart deploy/backend -n no-show-predictor
+docker tag infra-backend:latest noshow-backend:0.3          # versão nova: subir também a tag em backend.yaml
+minikube image load noshow-backend:0.3
+kubectl apply -k infra/k8s
 ```
 
 ## Verificar
@@ -77,4 +79,13 @@ kubectl top pods -n no-show-predictor                                          #
 kubectl delete pod -n no-show-predictor -l app=backend --wait=false            # NFR-06: o Deployment repõe as réplicas
 ```
 
-Medido a 14/12: cada pod do backend gasta ~270 MiB e o frontend ~50 MiB; o nó inteiro gasta ~1,6 GB.
+Kafka:
+
+```bash
+kubectl logs -n no-show-predictor job/kafka-topics                  # tópicos criados (até 10 min depois de terminar)
+kubectl exec -n no-show-predictor kafka-0 -- /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
+kubectl exec -it -n no-show-predictor kafka-0 -- /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server kafka:9092 --topic appointments --from-beginning   # ver os eventos a chegar (útil na demo)
+```
+
+Medido a 14/12: cada pod do backend gasta ~270 MiB, o frontend ~50 MiB e o Kafka ~390 MiB.

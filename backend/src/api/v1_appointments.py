@@ -4,6 +4,7 @@ from supabase import PostgrestAPIError
 from pydantic import ValidationError
 
 from api.auth import require_auth
+from noshow_shared.events import TOPIC_APPOINTMENTS, AppointmentScheduled, PatientData
 from noshow_shared.features import build_features
 from core.ml_engine import MLEngine
 from domain.schemas import NewAppointmentRequest
@@ -15,6 +16,19 @@ DB_CONFLICTS = {
     "23505": "Já existe um paciente com esse número",
     "23503": "O paciente ou o perfil do utilizador não existe",
 }
+
+def publish_scheduled(*, patient: dict, **fields) -> None:
+    """Publica um AppointmentScheduled (source="app") com a chave do hospital: os eventos de um hospital ficam
+    na mesma partição, por ordem."""
+    hospital_id = current_app.config["HOSPITAL_ID"]
+    try:
+        event = AppointmentScheduled(source="app", hospital_id=hospital_id,
+                                     patient=PatientData.model_validate(patient), **fields)
+    except ValidationError:
+        current_app.logger.exception("Evento da consulta %s inválido; não publicado", fields.get("appointment_id"))
+        return
+    current_app.extensions["events"].publish(TOPIC_APPOINTMENTS, str(hospital_id), event)
+
 
 @appointments_bp.route('/predict-and-save', methods=['POST'])
 @require_auth
@@ -91,7 +105,20 @@ def predict_and_save():
         current_app.logger.exception("Erro ao criar consulta")
         return jsonify({"error": "Erro interno ao processar o pedido"}), 500
 
-    # 7. Retornar Sucesso ao Frontend
+    # 7. Publicar a marcação no Kafka (depois de gravada; uma falha aqui não desfaz nem falha o pedido)
+    publish_scheduled(
+        appointment_id=appointment_id,
+        patient_id=req.patient_id,
+        patient=patient_db,
+        scheduled_at=scheduled_at,
+        appointment_day=req.appointment_data.appointment_day,
+        sms_received=req.appointment_data.sms_received,
+        probability=probability,
+        model_name=ml.model_name,
+        predicted_no_show=predicted_no_show,
+    )
+
+    # 8. Retornar Sucesso ao Frontend
     return jsonify({
         "message": "Consulta e Previsão registadas",
         "appointment_id": appointment_id,
