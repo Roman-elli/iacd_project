@@ -238,6 +238,6 @@ Ficam para a fase de infraestrutura (Docker e Kubernetes ainda não são para fa
   defesa.
 - [schema.sql:45](../database/schema.sql#L45): o comentário dá `'XGBoost', 'LightGBM'` como exemplos, mas o
   `model_name` real inclui a data (`LightGBM_20261028`). Cada retreino gera um nome novo.
-- As métricas no [alinhamento_defesa.md](alinhamento_defesa.md) são do modelo anterior. O modelo atual
-  ([model_meta.json](../mlops/results/models/model_meta.json), treinado a 28/10) tem threshold **0,57**, precisão
-  **0,31**, recall **0,60** e ROC-AUC **0,73**. Os slides devem usar estes.
+- As métricas de referência são as do treino em Docker de 14/12 (tabela do [README](../README.md#resultados)):
+  threshold **0,58**, precisão **0,32**, recall **0,575** e ROC-AUC **0,733**, iguais às do
+  [alinhamento_defesa.md](alinhamento_defesa.md). Os slides devem usar estas.

@@ -75,7 +75,7 @@ dc run --rm mlops
 ```
 
 - [x] Termina sem erro.
-- [ ] A tabela final bate com a do README (LightGBM: threshold 0,57, ROC-AUC de teste 0,732).
+- [x] A tabela final bate com a do README (LightGBM: threshold 0,58, ROC-AUC de teste 0,733).
 
 ## B. Stack normal e registry (precisa de `.env` e de um modelo em `mlops/results/models`)
 
@@ -138,7 +138,7 @@ Anotar aqui o resultado de cada passo (OK / erro e mensagem) e quem testou, para
 | 3. Treino rápido | OK. A v1 fica com `production` **e** `candidate` |
 | 4. Promoção | OK |
 | 5. Persistência | OK (6 runs e 3 versões depois do `down`) |
-| 6. Treino completo | Termina sem erro, mas **não bate com o README**: LightGBM com threshold 0,58, ROC-AUC 0,733, precisão 0,320, recall 0,575 (README: 0,57 / 0,732 / 0,313 / 0,600). Os números são iguais aos do modelo de 27/10 e aos de `alinhamento_defesa.md`. Falta decidir qual é a referência |
+| 6. Treino completo | OK: LightGBM com threshold 0,58, ROC-AUC 0,733, precisão 0,320, recall 0,575. O README tinha os de uma execução local de 28/10 (0,57 / 0,732); passou a ter estes, que são a referência |
 | 7. Modo volume | OK: backend `healthy`, frontend responde |
 | 8. Modo registry | OK: carrega `production`; ao mudar o alias e reiniciar, o `model_name` muda; login e "Nova consulta" no browser funcionam |
 
