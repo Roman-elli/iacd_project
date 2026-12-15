@@ -36,18 +36,23 @@ def create_app(db: Client | None = None, events=None):
 
     # Modelo: do MLflow Model Registry se MLFLOW_TRACKING_URI estiver definido; senão da pasta dos
     # artefactos gerados pelo treino (MODELS_DIR permite mudá-la, ex.: Docker)
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    models_dir = os.environ.get("MODELS_DIR", os.path.join(base_dir, "../mlops/results/models"))
+    model_source = {"source": "volume"}
     tracking_uri = os.environ.get("MLFLOW_TRACKING_URI")
     if tracking_uri:
         registry = {
             "name": os.environ.get("MLFLOW_MODEL_NAME", "no-show-predictor"),
             "alias": os.environ.get("MLFLOW_MODEL_ALIAS", "production"),
         }
-        models_dir, registry["version"] = download_model(tracking_uri, registry["name"], registry["alias"])
-        model_source = {"source": "mlflow", "registry": registry}
-    else:
-        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        models_dir = os.environ.get("MODELS_DIR", os.path.join(base_dir, "../mlops/results/models"))
-        model_source = {"source": "volume"}
+        try:
+            models_dir, registry["version"] = download_model(tracking_uri, registry["name"], registry["alias"])
+            model_source = {"source": "mlflow", "registry": registry}
+        except Exception as e:
+            # MLflow em baixo ou sem o alias: arranca com o modelo do volume (o Job de treino escreve lá o mesmo
+            # modelo que promove), para o backend não ficar dependente do MLflow (NFR-06)
+            print(f"[!] MLflow indisponível ({type(e).__name__}: {e}); a usar o modelo de {models_dir}")
+            model_source = {"source": "volume", "mlflow_error": type(e).__name__}
 
     # Inicializar o Motor de ML (Singleton)
     ml = MLEngine(models_dir=models_dir)
