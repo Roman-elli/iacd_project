@@ -1,5 +1,8 @@
 FROM python:3.12-slim
 
+# Logs do treino à medida que corre (kubectl logs -f), sem esperar que o buffer do Python encha
+ENV PYTHONUNBUFFERED=1
+
 # O LightGBM e o XGBoost precisam da biblioteca OpenMP, que a imagem slim não traz
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
