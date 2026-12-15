@@ -15,12 +15,12 @@ ponto 1 deve ser feito **antes da defesa**; o resto entra como lacuna conhecida 
 | 7 | BD | `ON DELETE CASCADE` apaga as previsões com o paciente | A decidir | Com a auditoria |
 | 8 | Backend | 5 idas à rede por marcação (~0,6 s) | Baixo | Só se a latência for problema |
 | 9 | Frontend | Uma presença registada não se pode corrigir | Médio | Depois |
-| 10 | Frontend | Um número de paciente mal escrito cria a consulta para outra pessoa, sem aviso | Médio | Depois |
+| 10 | Frontend | Um número de paciente mal escrito cria a consulta para outra pessoa, sem aviso | Médio | **Feito** (#22): botão Verificar paciente e `GET /api/v1/patients/<id>` |
 | 11 | Frontend | O bairro é texto livre: uma gralha cria um bairro "novo" | Médio | Depois |
 | 12 | Frontend | Uma conta sem perfil em `profiles` consegue entrar | Baixo | **Feito a 15/12** |
 | 13 | Frontend | Erros de leitura e sessão expirada não são tratados | Baixo | **Feito a 15/12** |
-| 14 | Frontend | Um erro na marcação apaga o formulário | Baixo | Depois |
-| 15 | Frontend | "Só consultas futuras" filtra, na verdade, consultas por registar | Baixo | 5 min, quando quiserem |
+| 14 | Frontend | Um erro na marcação apaga o formulário | Baixo | **Feito** (#22): só se limpa depois de uma consulta criada |
+| 15 | Frontend | "Só consultas futuras" filtra, na verdade, consultas por registar | Baixo | **Feito** (#22): "Só consultas por registar" |
 
 ---
 

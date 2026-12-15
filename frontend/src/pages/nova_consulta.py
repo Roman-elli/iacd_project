@@ -18,9 +18,14 @@ if st.session_state.get("user_role") not in FRONT_DESK:
 
 st.caption("A pontuação de risco de falta é calculada pelo modelo no momento da marcação.")
 
+# O formulário só se limpa depois de uma consulta criada: com um erro, os campos ficam como estavam (melhoria 14).
+# Limpa-se trocando a key do formulário, o que cria widgets novos.
+st.session_state.setdefault("appointment_form", 0)
+created = st.session_state.pop("created_appointment", None)
+
 is_new_patient = st.toggle("Paciente novo")
 
-with st.form("new_appointment", clear_on_submit=True):
+with st.form(f"new_appointment_{st.session_state.appointment_form}", clear_on_submit=False):
     patient_id = st.text_input("Número do paciente").strip()
 
     patient_data = None
@@ -55,7 +60,27 @@ with st.form("new_appointment", clear_on_submit=True):
     appointment_day = c1.date_input("Dia da consulta", min_value=date.today())
     sms_received = c2.checkbox("SMS de lembrete enviado")
 
-    submitted = st.form_submit_button("Criar consulta")
+    c1, c2 = st.columns(2)
+    submitted = c1.form_submit_button("Criar consulta")
+    # Paciente existente: confirmar de quem é o número antes de marcar (melhoria 10)
+    verify = not is_new_patient and c2.form_submit_button("Verificar paciente")
+
+if created:
+    st.success(f"Consulta n.º {created['appointment_id']} criada.")
+    st.metric("Pontuação de risco", f"{created['probability']:.2f}")
+    if created["predicted_no_show"]:
+        st.warning("Risco alto de falta: considera ligar ao paciente a confirmar a consulta.")
+
+if verify:
+    if not patient_id.isdigit():
+        st.error("O número do paciente tem de ser um número inteiro.")
+        st.stop()
+    try:
+        patient = api.get_patient(int(patient_id))
+    except BackendError as e:
+        st.error("Paciente não encontrado." if e.status == 404 else e.message)
+        st.stop()
+    st.info(f"Paciente n.º {patient_id}: {patient['gender']}, {patient['age']} anos, {patient['neighbourhood']}.")
 
 if submitted:
     if not patient_id.isdigit():
@@ -76,7 +101,7 @@ if submitted:
             st.error(e.message)
         st.stop()
 
-    st.success(f"Consulta n.º {result['appointment_id']} criada.")
-    st.metric("Pontuação de risco", f"{result['probability']:.2f}")
-    if result["predicted_no_show"]:
-        st.warning("Risco alto de falta: considera ligar ao paciente a confirmar a consulta.")
+    # Mostra o resultado na execução seguinte, já com o formulário vazio
+    st.session_state.created_appointment = result
+    st.session_state.appointment_form += 1
+    st.rerun()

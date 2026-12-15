@@ -75,6 +75,10 @@ class APIClient:
         params = {"limit": limit} | ({"patient_id": patient_id} if patient_id is not None else {})
         return self._request("GET", "/api/v1/audit", params=params)["rows"]
 
+    def get_patient(self, patient_id: int) -> dict:
+        """GET /api/v1/patients/<id>: género, idade e bairro, para confirmar o número antes de marcar (404 se não existe)."""
+        return self._request("GET", f"/api/v1/patients/{patient_id}")
+
     def create_appointment(
         self, patient_id: int, appointment_day: date, sms_received: bool, patient_data: dict | None = None
     ) -> dict:

@@ -113,6 +113,13 @@ def test_auditoria_so_envia_o_paciente_se_houver(client, backend):
     assert [dict(r.url.params) for r in backend.requests] == [{"limit": "100"}, {"limit": "20", "patient_id": "7"}]
 
 
+def test_paciente_vem_do_backend(client, backend):
+    backend.status, backend.body = 200, {"patient_id": 7, "gender": "M", "age": 40, "neighbourhood": "CENTRO"}
+    assert client.get_patient(7) == backend.body
+    [request] = backend.requests
+    assert (request.method, request.url.path) == ("GET", "/api/v1/patients/7")
+
+
 def test_erro_de_uma_leitura_vira_mensagem(client, backend):
     backend.status, backend.body = 403, {"error": "O seu papel não permite esta ação"}
     with pytest.raises(BackendError) as e:

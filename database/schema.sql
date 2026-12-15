@@ -79,13 +79,20 @@ CREATE TABLE IF NOT EXISTS audit_log (
     user_id         UUID NOT NULL,                  -- funcionário que fez o pedido (auth.users / profiles)
     action          VARCHAR(40) NOT NULL CHECK (action IN (
                         'create_appointment', 'register_attendance',
-                        'view_predictions', 'view_pending_attendance', 'view_audit')),
+                        'view_predictions', 'view_pending_attendance', 'view_audit', 'view_patient')),
     appointment_ids BIGINT[] NOT NULL DEFAULT '{}', -- consultas criadas, alteradas ou mostradas
     patient_ids     BIGINT[] NOT NULL DEFAULT '{}', -- pacientes dessas consultas
     details         JSONB NOT NULL DEFAULT '{}',    -- filtros de uma leitura, contagens de um registo
     request_id      VARCHAR(64),                    -- o mesmo da linha de log do backend (X-Request-ID)
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Lista das ações. Refeita aqui porque o CREATE TABLE IF NOT EXISTS não muda uma tabela que já existe:
+-- correr este ficheiro de novo acrescenta as ações novas (view_patient: melhoria 10).
+ALTER TABLE audit_log DROP CONSTRAINT IF EXISTS audit_log_action_check;
+ALTER TABLE audit_log ADD CONSTRAINT audit_log_action_check CHECK (action IN (
+    'create_appointment', 'register_attendance',
+    'view_predictions', 'view_pending_attendance', 'view_audit', 'view_patient'));
 
 -- "Quem viu o paciente Y?" pesquisa dentro do array; as consultas recentes vêm por data
 CREATE INDEX IF NOT EXISTS idx_audit_log_patients ON audit_log USING gin (patient_ids);

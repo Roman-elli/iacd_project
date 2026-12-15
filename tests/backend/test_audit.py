@@ -262,3 +262,34 @@ def test_auditoria_mais_recente_primeiro(client):
 @pytest.mark.parametrize("token", ["t-rececao", "t-medico"])
 def test_so_o_admin_ve_a_auditoria(client, token):
     assert get(client, "/api/v1/audit", token=token).status_code == 403
+
+
+# ---------------------------------------------------------------- GET /api/v1/patients/<id> (melhoria 10)
+
+
+def test_paciente_devolve_o_resumo_e_fica_no_audit_log(client, db):
+    r = get(client, "/api/v1/patients/7")
+    assert r.status_code == 200
+    assert r.get_json() == {"patient_id": 7, "gender": "M", "age": 40, "neighbourhood": "CENTRO"}
+    [row] = db.audit()
+    assert (row["user_id"], row["action"], row["request_id"]) == (RECEPTION_ID, "view_patient", "leitura-1")
+    assert (row["patient_ids"], row["details"]) == ([7], {"found": True})
+
+
+def test_paciente_inexistente_da_404_e_tambem_fica_no_audit_log(client, db):
+    r = get(client, "/api/v1/patients/999")
+    assert r.status_code == 404 and r.get_json() == {"error": "Paciente não encontrado"}
+    [row] = db.audit()
+    assert (row["action"], row["patient_ids"], row["details"]) == ("view_patient", [999], {"found": False})
+
+
+@pytest.mark.parametrize(("token", "status"), [("t-medico", 403), (None, 401)])
+def test_paciente_so_para_quem_marca_consultas(client, db, token, status):
+    assert get(client, "/api/v1/patients/7", token=token).status_code == status
+    assert db.audit() == []
+
+
+def test_paciente_sem_auditoria_nao_ha_dados(client, db):
+    db.fail_on["audit_log"] = PostgrestAPIError("audit_log indisponível")
+    r = get(client, "/api/v1/patients/7")
+    assert r.status_code == 500 and r.get_json() == {"error": "Erro interno ao ler o paciente"}

@@ -166,6 +166,7 @@ backend/src/
   api/v1_attendance.py    POST /api/v1/attendance e GET /api/v1/attendance/pending
   api/v1_predictions.py   GET /api/v1/predictions e GET /api/v1/appointments/date-range
   api/v1_audit.py         GET /api/v1/audit (só admin)
+  api/v1_patients.py      GET /api/v1/patients/<id> (resumo do paciente, antes de marcar)
   api/query.py            validação da query string das leituras
   core/audit.py           regista as leituras no audit_log
   core/ml_engine.py       carrega os artefactos e prevê
@@ -454,6 +455,7 @@ antes de responder: se o registo falhar, respondem 500 sem os dados. Parâmetros
 | `GET /api/v1/predictions` | `start`, `end`, `only_pending`, `min_probability`, `limit` (até 500) | `{"counts": {"total", "predicted", "high_risk"}, "rows": [...]}`, da pontuação atual mais alta para a mais baixa, com a da marcação (`initial_probability`) e `updated_at` | todos | `view_predictions` |
 | `GET /api/v1/appointments/date-range` | — | `{"first", "last"}` (dias da primeira e da última consulta) | todos | não (sem dados de pacientes) |
 | `GET /api/v1/attendance/pending` | `day` | `{"rows": [...]}`, uma linha por consulta sem presença registada | `receptionist`, `admin` | `view_pending_attendance` |
+| `GET /api/v1/patients/<id>` | — | `{"patient_id", "gender", "age", "neighbourhood"}`, ou 404 | `receptionist`, `admin` | `view_patient` (também com 404) |
 | `GET /api/v1/audit` | `patient_id` (opcional), `limit` (até 500, 100 por omissão) | `{"rows": [...]}`, os mais recentes primeiro, com `user_name` e `user_role` | `admin` | `view_audit` |
 
 ### `GET /health` e `GET /health/live`
@@ -542,6 +544,7 @@ de um registo) e o `request_id`, o mesmo da linha de log do backend.
 | `view_predictions` | Página Previsões: as linhas mostradas (até 500) | Antes de devolver os dados |
 | `view_pending_attendance` | Página Registar presença: as consultas do dia (ao abrir, mudar de dia, Atualizar ou gravar) | Antes de devolver os dados |
 | `view_audit` | Página Auditoria | Antes de devolver os dados |
+| `view_patient` | Nova consulta, botão Verificar paciente (também quando não existe) | Antes de devolver os dados |
 
 - Só cresce: nem o backend (`service_role`) pode alterar ou apagar linhas; só o dono das tabelas, no SQL Editor.
 - Não tem chaves estrangeiras: o registo fica mesmo que o paciente, a consulta ou o perfil sejam apagados.
