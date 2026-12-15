@@ -1,5 +1,5 @@
 """Testes das páginas Streamlit com streamlit.testing (corre os scripts sem browser)."""
-from datetime import date
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -143,16 +143,44 @@ def attendance_api(monkeypatch, day=None):
 def test_registar_presenca_lista_consultas_pendentes_do_dia(monkeypatch):
     at = page("pages/registar_presenca.py", attendance_api(monkeypatch))
     assert not at.exception
-    assert at.button[0].label == "Guardar (2 presenças, 0 faltas)"
+    assert at.button(key="save_attendance").label == "Guardar (2 presenças, 0 faltas)"
 
 
 def test_registar_presenca_guarda_e_confirma(monkeypatch):
     api = attendance_api(monkeypatch)
     at = page("pages/registar_presenca.py", api)
-    at.button[0].click().run()
+    at.button(key="save_attendance").click().run()
     assert {r["appointment_id"]: r["no_show"] for r in api.db.tables["appointments"]} == {1: False, 2: False}
     assert at.success[0].value == "2 consultas registadas."
     assert at.info[0].value == "Não há consultas por registar neste dia."
+
+
+def test_registar_presenca_guarda_a_lista_na_sessao(monkeypatch):
+    """Cliques na tabela voltam a correr a página, mas não pedem a lista outra vez: o audit_log fica com uma leitura."""
+    api = attendance_api(monkeypatch)
+    at = page("pages/registar_presenca.py", api)
+    at.run()
+    at.run()
+    assert len(api.db.audit("view_pending_attendance")) == 1
+    at.button(key="refresh_attendance").click().run()
+    assert len(api.db.audit("view_pending_attendance")) == 2
+
+
+def test_registar_presenca_pede_outra_vez_ao_mudar_de_dia(monkeypatch):
+    api = attendance_api(monkeypatch)
+    at = page("pages/registar_presenca.py", api)
+    yesterday = date.today() - timedelta(days=1)
+    at.date_input[0].set_value(yesterday).run()
+    assert at.info[0].value == "Não há consultas por registar neste dia."
+    days = [r["details"]["day"] for r in api.db.audit("view_pending_attendance")]
+    assert days == [date.today().isoformat(), yesterday.isoformat()]
+
+
+def test_registar_presenca_volta_a_pedir_depois_de_gravar(monkeypatch):
+    api = attendance_api(monkeypatch)
+    at = page("pages/registar_presenca.py", api)
+    at.button(key="save_attendance").click().run()
+    assert len(api.db.audit("view_pending_attendance")) == 2
 
 
 def test_registar_presenca_sem_consultas(monkeypatch):

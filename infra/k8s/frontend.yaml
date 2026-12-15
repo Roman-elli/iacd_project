@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: noshow-frontend:0.4
+          image: noshow-frontend:0.5
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8501
