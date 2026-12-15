@@ -18,30 +18,24 @@ RUN_TRANSFORMATION = True
 PROCESSED_FILE_PATH = DATA_PATH / "processed_appointments.csv"
 
 IMPORTANT_COLUMNS = [
-    'PatientId',
+    "PatientId",
     #'AppointmentID',
-    'Gender',
-    'ScheduledDay', # 2016-04-29T16:08:27Z (podemos extrair mes, dia, hora,...)
-    'AppointmentDay', 
-    'Age',
-    'Neighbourhood',
-    'Scholarship',
-    'Hipertension',
-    'Diabetes',
-    'Alcoholism',
-    'Handcap',
-    'SMS_received',
-    'No-show'
-    ]
+    "Gender",
+    "ScheduledDay",  # 2016-04-29T16:08:27Z (podemos extrair mes, dia, hora,...)
+    "AppointmentDay",
+    "Age",
+    "Neighbourhood",
+    "Scholarship",
+    "Hipertension",
+    "Diabetes",
+    "Alcoholism",
+    "Handcap",
+    "SMS_received",
+    "No-show",
+]
 
 # Training model variables
-modelos = [
-    'LogisticRegression', 
-    'KNN', 
-    'RandomForest', 
-    'XGBoost', 
-    'LightGBM'
-]
+modelos = ["LogisticRegression", "KNN", "RandomForest", "XGBoost", "LightGBM"]
 
 # Avaliação temporal: o teste são os últimos TEST_SIZE das consultas (por dia de consulta);
 # no treino, validação walk-forward em N_TIME_FOLDS janelas
@@ -52,11 +46,11 @@ OPTUNA_TRAIN_STEPS = 30
 
 # Modelo exportado para a API. Por omissão o LightGBM (o SHAP do notebook explica árvores); 'auto' escolhe o de
 # maior ROC-AUC médio na validação walk-forward (nunca o do teste). Também aceita o nome de um dos 'modelos'
-EXPORT_MODEL = 'LightGBM'
+EXPORT_MODEL = "LightGBM"
 
 # MLflow: nome da experiência e do modelo no registry (o servidor vem de MLFLOW_TRACKING_URI)
-MLFLOW_EXPERIMENT = 'no-show-prediction'
-MLFLOW_MODEL_NAME = 'no-show-predictor'
+MLFLOW_EXPERIMENT = "no-show-prediction"
+MLFLOW_MODEL_NAME = "no-show-predictor"
 
 # Suavização do risco dos bairros: (faltas + m * taxa_global) / (consultas + m).
 # Um bairro com poucas consultas fica perto da média global em vez de 0% ou 100%.

@@ -6,6 +6,7 @@ Uso:
 
 Precisa de DATABASE_URL no .env da raiz (connection string do Supabase, "Session pooler").
 """
+
 import argparse
 import os
 from pathlib import Path
@@ -18,8 +19,15 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CSV_PATH = PROJECT_ROOT / "mlops" / "data" / "processed_appointments.csv"
 
 PATIENT_COLUMNS = [
-    "patient_id", "gender", "age", "neighbourhood", "scholarship",
-    "hipertension", "diabetes", "alcoholism", "handcap",
+    "patient_id",
+    "gender",
+    "age",
+    "neighbourhood",
+    "scholarship",
+    "hipertension",
+    "diabetes",
+    "alcoholism",
+    "handcap",
 ]
 APPOINTMENT_COLUMNS = ["patient_id", "scheduled_at", "appointment_day", "sms_received", "no_show"]
 
@@ -38,28 +46,32 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
 def build_patients(df: pd.DataFrame) -> pd.DataFrame:
     """Um paciente por PatientId. A idade muda entre consultas, por isso fica a mais recente."""
     latest = df.sort_values("AppointmentDay").groupby("PatientId").last().reset_index()
-    patients = pd.DataFrame({
-        "patient_id": latest["PatientId"],
-        "gender": latest["Gender"],
-        "age": latest["Age"],
-        "neighbourhood": latest["Neighbourhood"],
-        "scholarship": latest["Scholarship"].astype(bool),
-        "hipertension": latest["Hipertension"].astype(bool),
-        "diabetes": latest["Diabetes"].astype(bool),
-        "alcoholism": latest["Alcoholism"].astype(bool),
-        "handcap": latest["Handcap"],
-    })
+    patients = pd.DataFrame(
+        {
+            "patient_id": latest["PatientId"],
+            "gender": latest["Gender"],
+            "age": latest["Age"],
+            "neighbourhood": latest["Neighbourhood"],
+            "scholarship": latest["Scholarship"].astype(bool),
+            "hipertension": latest["Hipertension"].astype(bool),
+            "diabetes": latest["Diabetes"].astype(bool),
+            "alcoholism": latest["Alcoholism"].astype(bool),
+            "handcap": latest["Handcap"],
+        }
+    )
     return patients[PATIENT_COLUMNS]
 
 
 def build_appointments(df: pd.DataFrame) -> pd.DataFrame:
-    appointments = pd.DataFrame({
-        "patient_id": df["PatientId"],
-        "scheduled_at": df["ScheduledDay"],
-        "appointment_day": df["AppointmentDay"].str[:10],  # "2016-04-29 00:00:00+00:00" -> "2016-04-29"
-        "sms_received": df["SMS_received"].astype(bool),
-        "no_show": df["No-show"].astype(bool),
-    })
+    appointments = pd.DataFrame(
+        {
+            "patient_id": df["PatientId"],
+            "scheduled_at": df["ScheduledDay"],
+            "appointment_day": df["AppointmentDay"].str[:10],  # "2016-04-29 00:00:00+00:00" -> "2016-04-29"
+            "sms_received": df["SMS_received"].astype(bool),
+            "no_show": df["No-show"].astype(bool),
+        }
+    )
     return appointments[APPOINTMENT_COLUMNS]
 
 

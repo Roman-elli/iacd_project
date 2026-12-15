@@ -9,20 +9,26 @@ Uso (as opções também vêm de variáveis de ambiente, ver --help):
     python generator.py                                              # contínuo
     python generator.py --rate 0 --limit 5000 --seconds-per-day 0    # carga rápida: 5000 consultas e resultados, e sai
 """
+
 import argparse
 import heapq
 import logging
 import os
 import signal
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from noshow_shared.events import (TOPIC_APPOINTMENTS, TOPIC_OUTCOMES, AppointmentOutcome, AppointmentScheduled,
-                                  PatientData)
+from noshow_shared.events import (
+    TOPIC_APPOINTMENTS,
+    TOPIC_OUTCOMES,
+    AppointmentOutcome,
+    AppointmentScheduled,
+    PatientData,
+)
 
 logger = logging.getLogger("generator")
 
@@ -41,37 +47,57 @@ def load_dataset(path) -> list:
     scheduled = pd.to_datetime(df["ScheduledDay"], utc=True)
     appointment = pd.to_datetime(df["AppointmentDay"], utc=True)
     lead_days = (appointment.dt.normalize() - scheduled.dt.normalize()).dt.days
-    valid = ((df["PatientId"] % 1 == 0) & (df["PatientId"] > 0) & df["Age"].between(0, 120)
-             & df["Handcap"].between(0, 4) & df["Gender"].isin(["F", "M"]) & (lead_days >= 0))
-    logger.info("Dataset: %d linhas, %d ignoradas (id não inteiro, idade inválida ou consulta antes da marcação)",
-                len(df), (~valid).sum())
-    rows = pd.DataFrame({
-        "patient_id": df["PatientId"].astype("int64"),
-        "gender": df["Gender"],
-        "age": df["Age"],
-        "neighbourhood": df["Neighbourhood"],
-        "scholarship": df["Scholarship"].astype(bool),
-        "hipertension": df["Hipertension"].astype(bool),
-        "diabetes": df["Diabetes"].astype(bool),
-        "alcoholism": df["Alcoholism"].astype(bool),
-        "handcap": df["Handcap"],
-        "sms_received": df["SMS_received"].astype(bool),
-        "lead_days": lead_days,
-        "no_show": df["No-show"] == "Yes",
-    })[valid]
+    valid = (
+        (df["PatientId"] % 1 == 0)
+        & (df["PatientId"] > 0)
+        & df["Age"].between(0, 120)
+        & df["Handcap"].between(0, 4)
+        & df["Gender"].isin(["F", "M"])
+        & (lead_days >= 0)
+    )
+    logger.info(
+        "Dataset: %d linhas, %d ignoradas (id não inteiro, idade inválida ou consulta antes da marcação)",
+        len(df),
+        (~valid).sum(),
+    )
+    rows = pd.DataFrame(
+        {
+            "patient_id": df["PatientId"].astype("int64"),
+            "gender": df["Gender"],
+            "age": df["Age"],
+            "neighbourhood": df["Neighbourhood"],
+            "scholarship": df["Scholarship"].astype(bool),
+            "hipertension": df["Hipertension"].astype(bool),
+            "diabetes": df["Diabetes"].astype(bool),
+            "alcoholism": df["Alcoholism"].astype(bool),
+            "handcap": df["Handcap"],
+            "sms_received": df["SMS_received"].astype(bool),
+            "lead_days": lead_days,
+            "no_show": df["No-show"] == "Yes",
+        }
+    )[valid]
     # astype(object): tipos Python em vez de numpy, que o pydantic valida sem conversões
     return list(rows.astype(object).itertuples(index=False))
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class Replayer:
     """Publica marcações e, quando chega a altura de cada uma, o seu resultado. Não sabe nada do Kafka nem do relógio."""
 
-    def __init__(self, rows: list, publish, *, hospitals: int, seconds_per_day: float, seed: int | None = None,
-                 now=utc_now, start_ms: int | None = None):
+    def __init__(
+        self,
+        rows: list,
+        publish,
+        *,
+        hospitals: int,
+        seconds_per_day: float,
+        seed: int | None = None,
+        now=utc_now,
+        start_ms: int | None = None,
+    ):
         if not rows:
             raise ValueError("O dataset não tem linhas válidas")
         self._rows = rows
@@ -83,7 +109,7 @@ class Replayer:
         self._id_base = (start_ms if start_ms is not None else int(time.time() * 1000)) * 1000
         self._seq = 0
         self._order = iter(())
-        self._pending = []   # heap de (quando sai, appointment_id, hospital_id, no_show)
+        self._pending = []  # heap de (quando sai, appointment_id, hospital_id, no_show)
         self.scheduled = 0
         self.outcomes = 0
 
@@ -113,16 +139,24 @@ class Replayer:
             hospital_id=hospital_id,
             appointment_id=appointment_id,
             patient_id=row.patient_id,
-            patient=PatientData(gender=row.gender, age=row.age, neighbourhood=row.neighbourhood,
-                                scholarship=row.scholarship, hipertension=row.hipertension, diabetes=row.diabetes,
-                                alcoholism=row.alcoholism, handcap=row.handcap),
+            patient=PatientData(
+                gender=row.gender,
+                age=row.age,
+                neighbourhood=row.neighbourhood,
+                scholarship=row.scholarship,
+                hipertension=row.hipertension,
+                diabetes=row.diabetes,
+                alcoholism=row.alcoholism,
+                handcap=row.handcap,
+            ),
             scheduled_at=now,
             appointment_day=now.date() + timedelta(days=row.lead_days),
             sms_received=row.sms_received,
         )
         self._publish(TOPIC_APPOINTMENTS, str(hospital_id), event)
-        heapq.heappush(self._pending, (t + row.lead_days * self._seconds_per_day, appointment_id, hospital_id,
-                                       row.no_show))
+        heapq.heappush(
+            self._pending, (t + row.lead_days * self._seconds_per_day, appointment_id, hospital_id, row.no_show)
+        )
         self.scheduled += 1
         return event
 
@@ -131,16 +165,27 @@ class Replayer:
         count = 0
         while self._pending and self._pending[0][0] <= t:
             _, appointment_id, hospital_id, no_show = heapq.heappop(self._pending)
-            self._publish(TOPIC_OUTCOMES, str(hospital_id),
-                          AppointmentOutcome(appointment_id=appointment_id, no_show=no_show,
-                                             recorded_at=self._now()))
+            self._publish(
+                TOPIC_OUTCOMES,
+                str(hospital_id),
+                AppointmentOutcome(appointment_id=appointment_id, no_show=no_show, recorded_at=self._now()),
+            )
             count += 1
         self.outcomes += count
         return count
 
 
-def run(replayer: Replayer, *, rate: float, limit: int | None = None, should_stop=lambda: False,
-        poll=lambda: None, clock=time.monotonic, sleep=time.sleep, log_every: float = 60.0) -> None:
+def run(
+    replayer: Replayer,
+    *,
+    rate: float,
+    limit: int | None = None,
+    should_stop=lambda: False,
+    poll=lambda: None,
+    clock=time.monotonic,
+    sleep=time.sleep,
+    log_every: float = 60.0,
+) -> None:
     """Ciclo principal: `rate` marcações por segundo (0 = sem pausa) até `limit` (None = sem fim).
 
     Com limit, espera pelos resultados pendentes antes de sair. Pára quando should_stop() for verdadeiro
@@ -161,15 +206,23 @@ def run(replayer: Replayer, *, rate: float, limit: int | None = None, should_sto
                 next_at = t + interval
         poll()
         if t - last_log >= log_every:
-            logger.info("%d marcações e %d resultados publicados, %d resultados à espera",
-                        replayer.scheduled, replayer.outcomes, replayer.pending)
+            logger.info(
+                "%d marcações e %d resultados publicados, %d resultados à espera",
+                replayer.scheduled,
+                replayer.outcomes,
+                replayer.pending,
+            )
             last_log = t
         wake = [w for w in (None if finished else next_at, replayer.next_due()) if w is not None]
         delay = min(wake) - clock() if wake else 1.0
         if delay > 0:
             sleep(min(delay, 1.0))  # no máximo 1 s, para ver o pedido de paragem a tempo
-    logger.info("Fim: %d marcações e %d resultados publicados, %d resultados não publicados",
-                replayer.scheduled, replayer.outcomes, replayer.pending)
+    logger.info(
+        "Fim: %d marcações e %d resultados publicados, %d resultados não publicados",
+        replayer.scheduled,
+        replayer.outcomes,
+        replayer.pending,
+    )
 
 
 class KafkaSink:
@@ -205,33 +258,57 @@ class KafkaSink:
 def create_sink(bootstrap_servers: str) -> KafkaSink:
     from confluent_kafka import Producer
 
-    return KafkaSink(Producer({
-        "bootstrap.servers": bootstrap_servers,
-        "client.id": "noshow-generator",
-        "acks": "all",
-        "enable.idempotence": True,
-        "linger.ms": 50,             # junta mensagens em lotes...
-        "compression.type": "lz4",   # ...e comprime-os: o JSON ocupa bem menos no disco do broker
-    }))
+    return KafkaSink(
+        Producer(
+            {
+                "bootstrap.servers": bootstrap_servers,
+                "client.id": "noshow-generator",
+                "acks": "all",
+                "enable.idempotence": True,
+                "linger.ms": 50,  # junta mensagens em lotes...
+                "compression.type": "lz4",  # ...e comprime-os: o JSON ocupa bem menos no disco do broker
+            }
+        )
+    )
 
 
 def parse_args(argv=None) -> argparse.Namespace:
     env = os.environ.get
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--bootstrap-servers", default=env("KAFKA_BOOTSTRAP_SERVERS"),
-                        help="Kafka (KAFKA_BOOTSTRAP_SERVERS)")
+    parser.add_argument(
+        "--bootstrap-servers", default=env("KAFKA_BOOTSTRAP_SERVERS"), help="Kafka (KAFKA_BOOTSTRAP_SERVERS)"
+    )
     parser.add_argument("--dataset", default=env("DATASET_PATH") or str(REPO_DATASET), help="CSV (DATASET_PATH)")
-    parser.add_argument("--hospitals", type=int, default=int(env("GENERATOR_HOSPITALS", "7")),
-                        help="hospitais simulados, com ids 1..N; o 0 é o da app (GENERATOR_HOSPITALS, 7)")
-    parser.add_argument("--rate", type=float, default=float(env("GENERATOR_RATE", "2")),
-                        help="marcações por segundo, 0 = sem pausa (GENERATOR_RATE, 2)")
-    parser.add_argument("--seconds-per-day", type=float, default=float(env("GENERATOR_SECONDS_PER_DAY", "10")),
-                        help="segundos reais por dia de antecedência até sair o resultado "
-                             "(GENERATOR_SECONDS_PER_DAY, 10)")
-    parser.add_argument("--limit", type=int, default=int(env("GENERATOR_LIMIT")) if env("GENERATOR_LIMIT") else None,
-                        help="parar depois de N marcações (GENERATOR_LIMIT; sem ele, não pára)")
-    parser.add_argument("--seed", type=int, default=int(env("GENERATOR_SEED")) if env("GENERATOR_SEED") else None,
-                        help="semente da ordem das linhas e dos hospitais (GENERATOR_SEED)")
+    parser.add_argument(
+        "--hospitals",
+        type=int,
+        default=int(env("GENERATOR_HOSPITALS", "7")),
+        help="hospitais simulados, com ids 1..N; o 0 é o da app (GENERATOR_HOSPITALS, 7)",
+    )
+    parser.add_argument(
+        "--rate",
+        type=float,
+        default=float(env("GENERATOR_RATE", "2")),
+        help="marcações por segundo, 0 = sem pausa (GENERATOR_RATE, 2)",
+    )
+    parser.add_argument(
+        "--seconds-per-day",
+        type=float,
+        default=float(env("GENERATOR_SECONDS_PER_DAY", "10")),
+        help="segundos reais por dia de antecedência até sair o resultado " "(GENERATOR_SECONDS_PER_DAY, 10)",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=int(env("GENERATOR_LIMIT")) if env("GENERATOR_LIMIT") else None,
+        help="parar depois de N marcações (GENERATOR_LIMIT; sem ele, não pára)",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=int(env("GENERATOR_SEED")) if env("GENERATOR_SEED") else None,
+        help="semente da ordem das linhas e dos hospitais (GENERATOR_SEED)",
+    )
     args = parser.parse_args(argv)
     if not args.bootstrap_servers:
         parser.error("falta o Kafka: --bootstrap-servers ou KAFKA_BOOTSTRAP_SERVERS")
@@ -258,11 +335,17 @@ def main(argv=None) -> None:
 
     rows = load_dataset(args.dataset)
     sink = create_sink(args.bootstrap_servers)
-    replayer = Replayer(rows, sink.publish, hospitals=args.hospitals, seconds_per_day=args.seconds_per_day,
-                        seed=args.seed)
-    logger.info("A publicar em %s: %s, %d hospitais, %g s por dia de antecedência, limite %s",
-                args.bootstrap_servers, f"{args.rate:g} marcações/s" if args.rate else "sem pausa",
-                args.hospitals, args.seconds_per_day, args.limit or "nenhum")
+    replayer = Replayer(
+        rows, sink.publish, hospitals=args.hospitals, seconds_per_day=args.seconds_per_day, seed=args.seed
+    )
+    logger.info(
+        "A publicar em %s: %s, %d hospitais, %g s por dia de antecedência, limite %s",
+        args.bootstrap_servers,
+        f"{args.rate:g} marcações/s" if args.rate else "sem pausa",
+        args.hospitals,
+        args.seconds_per_day,
+        args.limit or "nenhum",
+    )
     run(replayer, rate=args.rate, limit=args.limit, should_stop=lambda: stop, poll=sink.poll)
     left = sink.close()
     if left or sink.failed:

@@ -1,5 +1,5 @@
-import streamlit as st
 import pandas as pd
+import streamlit as st
 
 from api_client import BackendError
 
@@ -23,8 +23,10 @@ if st.session_state.get("user_role") != "admin":
     st.warning("Só os administradores podem ver a auditoria.")
     st.stop()
 
-st.caption("Cada marcação, registo de presenças e leitura de dados de pacientes fica registado: quem, o quê, "
-           "que consultas e pacientes, e quando. Esta consulta também fica registada.")
+st.caption(
+    "Cada marcação, registo de presenças e leitura de dados de pacientes fica registado: quem, o quê, "
+    "que consultas e pacientes, e quando. Esta consulta também fica registada."
+)
 
 patient = st.text_input("Número do paciente (vazio: todos)").strip()
 if patient and not patient.isdigit():

@@ -2,6 +2,7 @@
 
 O treino só depende de NullTracker / MlflowTracker, por isso corre igual com ou sem MLflow.
 """
+
 import os
 import subprocess
 from contextlib import contextmanager
@@ -30,8 +31,9 @@ class NullTracker:
 
 def _git_commit():
     try:
-        out = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
-                             cwd=cfg.PROJECT_ROOT, timeout=5)
+        out = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=cfg.PROJECT_ROOT, timeout=5
+        )
         return out.stdout.strip() or None
     except (OSError, subprocess.SubprocessError):
         return None
@@ -99,8 +101,9 @@ class MlflowTracker:
             client.create_registered_model(self.registered_model)
         except mlflow.exceptions.MlflowException:
             pass  # já existe
-        version = client.create_model_version(self.registered_model, source=source, run_id=self.run_id,
-                                              tags={"model_name": meta["model_name"]})
+        version = client.create_model_version(
+            self.registered_model, source=source, run_id=self.run_id, tags={"model_name": meta["model_name"]}
+        )
         client.set_registered_model_alias(self.registered_model, "candidate", version.version)
 
         has_production = True

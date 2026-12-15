@@ -9,6 +9,7 @@ kubectl logs), por exemplo:
 As rotas acrescentam os seus campos com log_fields(). Os /health que correm bem não ficam no log: o Kubernetes
 chama-os a cada poucos segundos.
 """
+
 import logging
 import re
 import sys

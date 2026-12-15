@@ -1,0 +1,24 @@
+# Só configuração das ferramentas de qualidade (black e ruff). Cada parte tem as suas dependências
+# (requirements.txt); o pacote partilhado está em shared/pyproject.toml.
+
+[tool.black]
+line-length = 120
+target-version = ["py312"]
+extend-exclude = "mlops/notebooks"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["mlops/notebooks"]
+# As mesmas pastas que o tests/conftest.py põe no sys.path: os imports delas contam como do projeto
+src = ["backend/src", "frontend/src", "mlops", "database", "generator/src", "spark/jobs", "shared", "tests"]
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, isort, pyupgrade e bugbear
+select = ["E", "W", "F", "I", "UP", "B"]
+# O comprimento das linhas é do black; as que ficam longas são strings e comentários
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# O load_dotenv() tem de correr antes de importar os módulos que leem o ambiente
+"backend/src/app.py" = ["E402"]

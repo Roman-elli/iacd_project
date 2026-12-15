@@ -1,5 +1,6 @@
-import streamlit as st
 from datetime import date
+
+import streamlit as st
 
 from api_client import BackendError
 from roles import FRONT_DESK
@@ -70,7 +71,7 @@ if submitted:
             result = api.create_appointment(int(patient_id), appointment_day, sms_received, patient_data)
     except BackendError as e:
         if e.status == 404:
-            st.error("Esse paciente não existe. Ativa \"Paciente novo\" para o registar.")
+            st.error('Esse paciente não existe. Ativa "Paciente novo" para o registar.')
         else:
             st.error(e.message)
         st.stop()

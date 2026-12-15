@@ -199,7 +199,9 @@ spark/
   jobs/event_metrics.py   job em lote: Kafka → previsões, métricas e drift em Parquet
   jobs/monitoring.py      a parte sem Spark: pontuar, ROC-AUC, PSI e veredicto da NFR-05
 shared/noshow_shared/     código partilhado: features, risco do bairro, eventos do Kafka
-tests/                    pytest
+tests/                    pytest, uma pasta por parte: backend, frontend, database, mlops, shared, generator,
+                          spark, infra (Dockerfiles, compose, versões) e contracts (frontend ↔ backend)
+tests/support/            código de apoio: dados sintéticos, fakes do Supabase e do modelo, app do backend
 infra/k8s/                manifestos do minikube: backend, frontend, Ingress, Kafka, gerador e job Spark
 infra/docker-compose.yml  backend + frontend em contentores; com --profile train, também mlflow + mlops
                           (backend e mlops são construídos a partir da raiz, por causa do shared/)
@@ -365,6 +367,29 @@ Os testes não usam o Supabase real (é substituído por um fake em memória) ne
 - o risco do bairro calculado na BD é igual ao do treino para os mesmos dados;
 - o job Spark diário dá a uma consulta a mesma pontuação que o backend daria nesse dia (corre dentro da imagem do
   Spark, ver [spark/README.md](spark/README.md#testes)).
+
+### CI e qualidade do código
+
+O GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) corre em cada push, em
+qualquer branch (o PR mostra o resultado do último commit):
+
+| Job | O que verifica |
+|---|---|
+| `lint` | `ruff check` (erros, ordem dos imports, sintaxe antiga, bugs prováveis) e `black --check` (formatação) |
+| `testes` | `pytest` com cobertura; a tabela por ficheiro fica no resumo da execução |
+| `kubernetes` | Os manifestos de `infra/k8s` montam-se com o kustomize e são válidos (`kubeconform`) |
+| `docker` | As 6 imagens constroem (backend, frontend, mlops, mlflow, gerador e Spark), sem publicar |
+
+No CI, os testes dos jobs Spark fazem skip (ver [spark/README.md](spark/README.md#testes)). A configuração do ruff e do
+black (linhas de 120) está no [pyproject.toml](pyproject.toml). Antes de um commit:
+
+```bash
+uv pip install ruff==0.17.7 black==26.12.0     # as versões do CI
+uv run ruff check --fix . && uv run black .
+```
+
+O commit que formatou todo o código está no [.git-blame-ignore-revs](.git-blame-ignore-revs). O GitHub salta-o no
+*blame*; localmente: `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 
 ## API
 

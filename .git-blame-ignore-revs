@@ -1,0 +1,5 @@
+# Commits só de formatação, que o git blame deve saltar.
+# O GitHub lê este ficheiro sozinho; localmente: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Formatação com black e correções automáticas do ruff
+b4f0848aafe4cb950f4e568cf9f278d4fa9b4a4f

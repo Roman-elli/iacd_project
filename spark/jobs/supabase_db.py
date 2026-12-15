@@ -1,7 +1,8 @@
 """Ligação do job diário (daily_predictions.py) ao Supabase, com a connection string do Postgres (DATABASE_URL,
 "Session pooler"): as opções JDBC com que o Spark lê as tabelas e a gravação das pontuações. Não precisa do Spark,
-por isso testa-se na suite normal (a gravação num Postgres real, em tests/test_database_schema.py).
+por isso testa-se na suite normal (a gravação num Postgres real, em tests/database/test_schema.py).
 """
+
 from urllib.parse import unquote, urlsplit
 
 import psycopg
@@ -34,6 +35,5 @@ def save_daily_predictions(database_url: str, rows: list[dict], model_name: str)
     """
     if not rows:
         return 0
-    with psycopg.connect(database_url) as conn:   # commit no fim do with, rollback se houver erro
-        return conn.execute("SELECT apply_daily_predictions(%s::jsonb, %s)",
-                            [Jsonb(rows), model_name]).fetchone()[0]
+    with psycopg.connect(database_url) as conn:  # commit no fim do with, rollback se houver erro
+        return conn.execute("SELECT apply_daily_predictions(%s::jsonb, %s)", [Jsonb(rows), model_name]).fetchone()[0]

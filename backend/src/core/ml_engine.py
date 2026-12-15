@@ -1,10 +1,12 @@
-import joblib
 import json
-import pandas as pd
-import sklearn
 from pathlib import Path
 
+import joblib
+import pandas as pd
+import sklearn
+
 from noshow_shared.features import smoothed_risk
+
 
 class MLEngine:
     """
@@ -12,11 +14,12 @@ class MLEngine:
     para a memória apenas uma vez durante a vida útil da API.
     Os artefactos são gerados por mlops/src/train.py::save_artifacts.
     """
+
     _instance = None
 
     def __new__(cls, models_dir: str):
         if cls._instance is None:
-            instance = super(MLEngine, cls).__new__(cls)
+            instance = super().__new__(cls)
             instance._initialize(models_dir)
             # Só fica guardada depois de carregar tudo: se falhar, a próxima chamada tenta outra vez
             cls._instance = instance
@@ -31,11 +34,11 @@ class MLEngine:
             self.pipeline = joblib.load(path / "model.pkl")
 
             # Colunas esperadas, nome/versão do modelo, threshold e versão do sklearn do treino
-            with open(path / "model_meta.json", "r", encoding="utf-8") as f:
+            with open(path / "model_meta.json", encoding="utf-8") as f:
                 self.meta = json.load(f)
 
             # Carregar o dicionário de risco dos bairros
-            with open(path / "neighbourhood_risk.json", "r", encoding="utf-8") as f:
+            with open(path / "neighbourhood_risk.json", encoding="utf-8") as f:
                 self.neighbourhood_risk = json.load(f)
 
             print("[+] Modelos e Artefactos de ML carregados com sucesso!")
@@ -44,8 +47,10 @@ class MLEngine:
             raise e
 
         if self.meta["sklearn_version"] != sklearn.__version__:
-            print(f"[!] O modelo foi treinado com scikit-learn {self.meta['sklearn_version']} mas a API "
-                  f"usa {sklearn.__version__}. Instala a mesma versão para evitar previsões erradas.")
+            print(
+                f"[!] O modelo foi treinado com scikit-learn {self.meta['sklearn_version']} mas a API "
+                f"usa {sklearn.__version__}. Instala a mesma versão para evitar previsões erradas."
+            )
 
     @property
     def model_name(self) -> str:

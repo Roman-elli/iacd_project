@@ -1,6 +1,7 @@
 """Partes do job de métricas que não precisam do Spark: carregar o modelo, pontuar um lote, ROC-AUC, PSI e
 o veredicto da NFR-05. Ficam aqui para se poderem testar sem Java.
 """
+
 import json
 import math
 from pathlib import Path
@@ -14,7 +15,7 @@ from noshow_shared.features import BATCH_INPUT_COLUMNS, build_features_batch
 # PSI (population stability index): abaixo de 0,1 a distribuição não mudou; acima de 0,2 mudou muito
 PSI_MODERATE = 0.1
 PSI_HIGH = 0.2
-_PSI_EPSILON = 1e-4   # proporção mínima de cada categoria, para o logaritmo não rebentar com categorias vazias
+_PSI_EPSILON = 1e-4  # proporção mínima de cada categoria, para o logaritmo não rebentar com categorias vazias
 
 _models: dict = {}
 
@@ -58,8 +59,9 @@ def load_model(models_dir) -> Model:
 
 def score_batch(models_dir, pdf: pd.DataFrame) -> pd.DataFrame:
     """Para o mapInPandas: recebe appointment_id + BATCH_INPUT_COLUMNS, devolve appointment_id + probability."""
-    return pd.DataFrame({"appointment_id": pdf["appointment_id"].to_numpy(),
-                         "probability": load_model(models_dir).predict(pdf)})
+    return pd.DataFrame(
+        {"appointment_id": pdf["appointment_id"].to_numpy(), "probability": load_model(models_dir).predict(pdf)}
+    )
 
 
 def roc_auc(y_true, scores) -> float | None:
@@ -96,11 +98,18 @@ def drift_status(value: float) -> str:
     return "estável"
 
 
-def degradation_status(n: int, recall: float | None, roc_auc_value: float | None, reference: dict | None, *,
-                       min_labeled: int, tolerance: float) -> str:
+def degradation_status(
+    n: int,
+    recall: float | None,
+    roc_auc_value: float | None,
+    reference: dict | None,
+    *,
+    min_labeled: int,
+    tolerance: float,
+) -> str:
     """NFR-05: o modelo está degradado se o recall ou o ROC-AUC caírem mais do que `tolerance` face ao teste."""
     if not reference or reference.get("recall") is None:
-        return "sem referência"   # previsões de um modelo que já não é o atual
+        return "sem referência"  # previsões de um modelo que já não é o atual
     if n < min_labeled:
         return "poucos dados"
     worse = [(value, reference.get(name)) for name, value in (("recall", recall), ("roc_auc", roc_auc_value))]

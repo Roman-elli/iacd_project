@@ -16,6 +16,7 @@ def require_auth(view):
     é aqui que se exige ser funcionário, como o RLS faz nas leituras.
     O id do utilizador fica em g.user_id (é o created_by das consultas) e o papel em g.user_role.
     """
+
     @wraps(view)
     def wrapper(*args, **kwargs):
         header = request.headers.get("Authorization", "")
@@ -42,16 +43,20 @@ def require_auth(view):
         g.user_role = profile[0]["role"]
         log_fields(role=g.user_role)
         return view(*args, **kwargs)
+
     return wrapper
 
 
 def require_role(*roles):
     """Usar por baixo de @require_auth. Devolve 403 se o papel do utilizador não estiver em roles."""
+
     def decorator(view):
         @wraps(view)
         def wrapper(*args, **kwargs):
             if g.user_role not in roles:
                 return jsonify({"error": "O seu papel não permite esta ação"}), 403
             return view(*args, **kwargs)
+
         return wrapper
+
     return decorator
