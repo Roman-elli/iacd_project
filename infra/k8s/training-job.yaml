@@ -1,0 +1,38 @@
+# Treino completo (5 modelos x 30 trials). Corre-se à mão e NÃO está no kustomization.yaml:
+#   kubectl apply -f infra/k8s/training-job.yaml
+#   kubectl logs -n no-show-predictor job/training -f
+#   kubectl delete -f infra/k8s/training-job.yaml     (antes de voltar a correr)
+# Regista os runs no MLflow e, com --promote, dá o alias production à versão nova e escreve o modelo exportado
+# (EXPORT_MODEL em mlops/src/config.py) no volume models, que o backend e os jobs Spark leem.
+# Sem --promote, o volume ficava com um modelo que não é o production (o que o backend carrega do registry).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: training
+  namespace: no-show-predictor
+  labels: {app: training}
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels: {app: training}
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: training
+          image: noshow-mlops:0.1       # construída localmente (mlops/Dockerfile) e carregada com "minikube image load"
+          imagePullPolicy: IfNotPresent
+          args: ["--promote"]
+          env:
+            - name: MLFLOW_TRACKING_URI
+              value: http://mlflow:5000
+          volumeMounts:
+            - name: models
+              mountPath: /app/results/models    # MODELS_PATH em mlops/src/config.py
+          resources:
+            requests: {cpu: "1", memory: 1Gi}
+            limits: {cpu: "2", memory: 2Gi}
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: models

@@ -7,6 +7,7 @@ Backend (2 réplicas), frontend, Kafka, gerador e jobs Spark no namespace `no-sh
 | `namespace.yaml` | Namespace `no-show-predictor` |
 | `models-pvc.yaml` | Volume `models` com os artefactos do modelo, montado só para leitura no backend em `/models` |
 | `mlflow.yaml` | Servidor MLflow (1 réplica, `noshow-mlflow:0.1`): Deployment, Service `mlflow:5000` e volume `mlflow-data` (1 GB) com a base SQLite e os artefactos |
+| `training-job.yaml` | Job do treino completo (`noshow-mlops:0.1`, `--promote`): regista no MLflow e escreve o modelo no volume `models`. **Fora do kustomization**: corre-se à mão (ver [Treinar no cluster](#treinar-no-cluster)) |
 | `backend.yaml` | Deployment com 2 réplicas, readiness em `/health` (modelo e BD), liveness em `/health/live` e limites de CPU/memória; publica cada consulta criada no Kafka; Service interno `backend:5000` |
 | `frontend.yaml` | Deployment do Streamlit, que chama `http://backend:5000`; Service `frontend:8501` |
 | `ingress.yaml` | Ingress (nginx) que leva tudo para o frontend |
@@ -37,11 +38,13 @@ docker tag infra-frontend:latest noshow-frontend:0.6
 docker build -f generator/Dockerfile -t noshow-generator:0.1 .
 docker build -f spark/Dockerfile -t noshow-spark:0.2 .
 docker build -t noshow-mlflow:0.1 infra/mlflow
+docker build -f mlops/Dockerfile -t noshow-mlops:0.1 .
 minikube image load noshow-backend:0.7
 minikube image load noshow-frontend:0.6
 minikube image load noshow-generator:0.1
 minikube image load noshow-spark:0.2
 minikube image load noshow-mlflow:0.1
+minikube image load noshow-mlops:0.1
 
 # 3. Namespace, volume do modelo e Secret
 kubectl apply -f infra/k8s/namespace.yaml -f infra/k8s/models-pvc.yaml
@@ -63,6 +66,27 @@ kubectl get pods -n no-show-predictor
 
 No PowerShell, o `--overrides` do passo 4 precisa das aspas interiores escapadas (`\"`), e o ciclo do `kubectl cp` é
 `foreach ($f in 'model.pkl','model_meta.json','neighbourhood_risk.json') { kubectl cp $f "no-show-predictor/model-loader:/models/$f" }`.
+
+## Treinar no cluster
+
+O treino corre como Job, à mão (não está no `kustomization.yaml`). Precisa do MLflow a correr (`kubectl apply -k infra/k8s`).
+Corre sempre com `--promote` (já está no Job): sem ele, o volume `models`, que os jobs Spark usam, ficava com um
+modelo que não é o `production`, que o backend usa.
+
+```bash
+kubectl apply -f infra/k8s/training-job.yaml
+kubectl logs -n no-show-predictor job/training -f
+kubectl top pod -n no-show-predictor -l app=training        # memória, enquanto corre
+kubectl get job -n no-show-predictor training               # Complete 1/1 no fim
+kubectl delete -f infra/k8s/training-job.yaml               # antes de voltar a correr
+```
+
+Se a imagem mudou, volta a construí-la e a carregá-la (`docker build -f mlops/Dockerfile -t noshow-mlops:0.1 .` e
+`minikube image load noshow-mlops:0.1`; com a mesma tag, apaga antes a imagem velha com `minikube image rm`).
+
+Depois da primeira versão `production`, o backend passa a carregar o modelo do registry: acrescenta `MLFLOW_TRACKING_URI`
+com o valor `http://mlflow:5000` ao `env` de `backend.yaml` e corre `kubectl apply -k infra/k8s` e
+`kubectl rollout restart deploy/backend -n no-show-predictor`. Antes disso não o faças: sem versão `production`, o backend não arranca.
 
 ## Abrir a aplicação
 
