@@ -103,5 +103,5 @@ Imprime o número de consultas, as consultas com alguma feature diferente (e qua
 se cumpre o critério (0 consultas diferentes e diferença < 1e-9). Sai com 1 se não cumprir. No macOS, o LightGBM precisa
 da libomp (`brew install libomp`).
 
-Quando a BD ainda não tem nenhum resultado registado (arranque a frio), o treino usa a taxa global do dataset para todos
-os bairros e a API usa o `neighbourhood_risk.json` do treino. O script conta à parte estas consultas.
+Quando a BD ainda não tem nenhum resultado registado (arranque a frio), o treino e a API usam a taxa global do dataset
+(`DEFAULT_RISK` do `neighbourhood_risk.json`) para todos os bairros (#36). O script conta à parte estas consultas.

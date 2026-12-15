@@ -19,20 +19,12 @@ def medicao(nfr03, trained_artifacts, raw_df, monkeypatch):
     return nfr03.medir(raw_df, trained_artifacts[0], n=400, primeiro_dia="2016-01-01", ultimo_dia="2016-12-31")
 
 
-def test_so_difere_no_arranque_a_frio(medicao):
-    """Com a BD já com resultados, as features e a pontuação são iguais; a exceção é o risco do bairro sem eles."""
+def test_features_e_pontuacao_iguais_tambem_no_arranque_a_frio(medicao):
+    """Treino e API dão as mesmas features e a mesma pontuação, com a BD com e sem resultados (#36)."""
     diferencas, dif_pontuacao, arranque_a_frio = medicao
-    assert (~arranque_a_frio).sum() > 100
-    assert (diferencas[~arranque_a_frio] <= 1e-9).all(axis=None)
-    assert (dif_pontuacao[~arranque_a_frio] < 1e-9).all()
-
-
-def test_arranque_a_frio_difere_so_no_risco_do_bairro(medicao):
-    """Sem resultados na BD o treino usa a taxa global do dataset e a API o risco por bairro do treino."""
-    diferencas, _, arranque_a_frio = medicao
-    assert arranque_a_frio.any()
-    colunas = diferencas.columns[(diferencas[arranque_a_frio] > 1e-9).any()]
-    assert list(colunas) == ["Neighbourhood_Risk"]
+    assert arranque_a_frio.any() and (~arranque_a_frio).sum() > 100  # os dois casos estão na amostra
+    assert (diferencas <= 1e-9).all(axis=None)
+    assert (dif_pontuacao < 1e-9).all()
 
 
 def test_resumo_cumpre_so_sem_diferencas(nfr03):

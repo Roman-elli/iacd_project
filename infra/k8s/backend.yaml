@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: backend
-          image: noshow-backend:0.8     # construída localmente e carregada com "minikube image load"
+          image: noshow-backend:0.9     # construída localmente e carregada com "minikube image load"
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5000
