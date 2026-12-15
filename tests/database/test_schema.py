@@ -524,3 +524,27 @@ def test_schema_limpa_uma_bd_da_versao_anterior(database_factory):
         can_read = conn.execute("SELECT has_table_privilege('authenticated', 'patients', 'SELECT')").fetchone()[0]
     assert functions == [(FUNCTION, 10)]
     assert policies == [] and can_read is False
+
+
+# ---------------------------------------------------------------- scripts/limpar_medicao.sql
+
+
+def test_limpar_medicao_so_apaga_os_pacientes_da_medicao(database_factory):
+    """Apaga o intervalo das medições com as consultas e previsões; os pacientes reais e o da demo ficam."""
+    medicao, real, demo = 9_000_000_000_000_000, 999_981_631_772_427, 9_100_000_000_000_000
+    with psycopg.connect(database_factory(), autocommit=True) as conn:
+        conn.execute("INSERT INTO auth.users (id) VALUES (%s)", [USER_ID])
+        conn.execute("INSERT INTO profiles (id, name) VALUES (%s, 'Ana')", [USER_ID])
+        for patient_id in (medicao, medicao + 1, real, demo):
+            call(conn, patient_id=patient_id, patient=PATIENT)
+
+        conn.execute((PROJECT_ROOT / "scripts" / "limpar_medicao.sql").read_text(encoding="utf-8"))
+
+        def remaining(table):
+            if table == "predictions":
+                sql = "SELECT a.patient_id FROM predictions p JOIN appointments a USING (appointment_id)"
+            else:
+                sql = f"SELECT patient_id FROM {table}"
+            return sorted(row[0] for row in conn.execute(sql))
+
+        assert remaining("patients") == remaining("appointments") == remaining("predictions") == [real, demo]
