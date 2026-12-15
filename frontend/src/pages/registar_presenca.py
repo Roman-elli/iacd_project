@@ -28,14 +28,17 @@ if saved is not None:
         st.warning(f"{total - saved_count} não foram gravadas: só é possível registar consultas que já aconteceram.")
 
 day = st.date_input("Dia das consultas", value=date.today(), max_value=date.today())
-rows = api.get_pending_attendance(day)
+try:
+    rows = api.get_pending_attendance(day)
+except BackendError as e:
+    st.error(e.message)
+    st.stop()
 
 if not rows:
     st.info("Não há consultas por registar neste dia.")
     st.stop()
 
-# A vista tem uma linha por previsão; aqui interessa uma por consulta
-df = pd.DataFrame(rows).drop_duplicates("appointment_id")
+df = pd.DataFrame(rows)  # uma linha por consulta (o backend tira as repetidas)
 df.insert(0, "no_show", False)
 
 edited = st.data_editor(

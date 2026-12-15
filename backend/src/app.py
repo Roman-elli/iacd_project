@@ -11,6 +11,8 @@ from core.model_registry import download_model
 from core.observability import DatabaseCheck, init_request_logging
 from api.v1_appointments import appointments_bp
 from api.v1_attendance import attendance_bp
+from api.v1_audit import audit_bp
+from api.v1_predictions import predictions_bp
 
 def create_app(db: Client | None = None, events=None):
     """db e events permitem passar outros clientes (ex.: nos testes); por omissão ligam ao Supabase do .env
@@ -54,6 +56,8 @@ def create_app(db: Client | None = None, events=None):
     # Registar as rotas da API
     app.register_blueprint(appointments_bp, url_prefix="/api/v1")
     app.register_blueprint(attendance_bp, url_prefix="/api/v1")
+    app.register_blueprint(predictions_bp, url_prefix="/api/v1")
+    app.register_blueprint(audit_bp, url_prefix="/api/v1")
 
     model_info = {"name": ml.model_name, "trained_at": ml.trained_at, "threshold": ml.threshold, **model_source}
     database = DatabaseCheck(db)

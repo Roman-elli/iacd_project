@@ -10,9 +10,9 @@ O modelo é treinado com o dataset público [Medical Appointment No Shows](https
 ```mermaid
 flowchart LR
     U([Funcionário]) --> F["Frontend<br/>Streamlit"]
-    F -- "login e leituras<br/>(publishable key + RLS)" --> S[("Supabase<br/>Postgres + Auth")]
-    F -- "POST /api/v1/predict-and-save<br/>POST /api/v1/attendance<br/>(token de sessão)" --> B["Backend<br/>Flask"]
-    B -- "secret key<br/>RPC transacional" --> S
+    F -- "login e perfil<br/>(publishable key + RLS)" --> S[("Supabase<br/>Postgres + Auth")]
+    F -- "leituras, marcações<br/>e presenças<br/>(token de sessão)" --> B["Backend<br/>Flask"]
+    B -- "secret key<br/>RPC transacional<br/>+ audit_log" --> S
     B -- "eventos<br/>(se KAFKA_BOOTSTRAP_SERVERS)" --> K[["Kafka<br/>appointments<br/>appointment-outcomes"]]
     G["Gerador<br/>dataset real como<br/>hospitais 1..7"] -- "consultas e resultados" --> K
     K -- "lido em lote<br/>(CronJob diário)" --> P["Spark<br/>event_metrics.py"]
@@ -26,11 +26,11 @@ flowchart LR
 | Componente | Pasta | O que faz |
 |---|---|---|
 | **MLOps** | [mlops/](mlops/) | Limpa os dados, cria features, otimiza 5 modelos com Optuna, avalia-os e exporta o escolhido (LightGBM) para `mlops/results/models/`. Corre pelo notebook ou por `python -m src.run_training` (também em Docker) e regista cada treino no MLflow. |
-| **Backend** | [backend/](backend/) | API Flask. Valida o pedido, autentica o utilizador, calcula as features, chama o modelo e grava paciente, consulta e previsão numa só transação. Regista presenças e faltas. Publica as consultas e os resultados no Kafka. |
-| **Base de dados** | [database/](database/) | Schema do Supabase (tabelas, vistas, função transacional, RLS) e script de carga do CSV. |
+| **Backend** | [backend/](backend/) | API Flask. Valida o pedido, autentica o utilizador e aplica o seu papel, calcula as features, chama o modelo e grava paciente, consulta e previsão numa só transação. Regista presenças e faltas. Serve as leituras do frontend. Regista cada acesso a dados de pacientes no `audit_log`. Publica as consultas e os resultados no Kafka. |
+| **Base de dados** | [database/](database/) | Schema do Supabase (tabelas, vistas, auditoria, funções transacionais, RLS) e script de carga do CSV. |
 | **Gerador** | [generator/](generator/) | Reproduz o dataset real no Kafka como se fossem consultas de outros hospitais (1..7; a app é o 0): marcações agora, com a antecedência original, e o resultado real quando a consulta "acontece", com o tempo comprimido. Dá volume ao Kafka e dados ao Spark para medir o modelo. |
 | **Spark** | [spark/](spark/) | Job em lote que lê os tópicos do Kafka, pontua as consultas do gerador, junta cada marcação ao seu resultado e calcula as métricas do modelo (contra o teste do treino) e o *drift* das entradas (NFR-05). Escreve Parquet; corre num CronJob diário, com os executores em pods. |
-| **Frontend** | [frontend/](frontend/) | App Streamlit: login; nova consulta (via backend, mostra logo a pontuação de risco); lista de previsões com filtros e exportação CSV; registo de presenças. |
+| **Frontend** | [frontend/](frontend/) | App Streamlit: login; nova consulta (via backend, mostra logo a pontuação de risco); lista de previsões com filtros e exportação CSV; registo de presenças; auditoria (só admin). Tudo passa pelo backend, menos o login. |
 | **Testes** | [tests/](tests/) | Testes unitários e de contrato entre as partes (ver [Testes](#testes)). |
 
 ### Como é feita uma previsão
@@ -42,7 +42,8 @@ flowchart LR
    por bairro (vista `neighbourhood_stats`).
 4. Constrói as mesmas 19 features do treino ([shared/noshow_shared/features.py](shared/noshow_shared/features.py)) e calcula a pontuação
    de risco ([core/ml_engine.py](backend/src/core/ml_engine.py)).
-5. Grava tudo com a função `create_appointment_with_prediction`: ou fica tudo gravado, ou nada.
+5. Grava tudo com a função `create_appointment_with_prediction`, incluindo o registo no `audit_log`: ou fica tudo
+   gravado, ou nada.
 6. O frontend mostra a pontuação e, se passar o threshold do modelo, sugere confirmar a consulta com o paciente.
 
 Depois da consulta, a página **Registar presença** envia ao backend (`POST /api/v1/attendance`) quem faltou e quem veio.
@@ -154,20 +155,24 @@ backend/src/
   app.py                  create_app(): cliente Supabase, MLEngine e rotas
   api/auth.py             require_auth (token e perfil em profiles) e require_role (papéis)
   api/v1_appointments.py  POST /api/v1/predict-and-save
-  api/v1_attendance.py    POST /api/v1/attendance
+  api/v1_attendance.py    POST /api/v1/attendance e GET /api/v1/attendance/pending
+  api/v1_predictions.py   GET /api/v1/predictions e GET /api/v1/appointments/date-range
+  api/v1_audit.py         GET /api/v1/audit (só admin)
+  api/query.py            validação da query string das leituras
+  core/audit.py           regista as leituras no audit_log
   core/ml_engine.py       carrega os artefactos e prevê
   core/observability.py   uma linha de log por pedido e a verificação da BD do /health
   domain/schemas.py       validação dos pedidos (pydantic)
 database/
-  schema.sql              tabelas, vistas, função transacional e RLS (pode correr várias vezes)
+  schema.sql              tabelas, vistas, audit_log, funções transacionais e RLS (pode correr várias vezes)
   load_data.py            carrega mlops/data/processed_appointments.csv para a BD
 frontend/
   Dockerfile              imagem do Streamlit
 frontend/src/
   app.py                  login e página inicial
-  api_client.py           leituras no Supabase; criação de consultas e presenças no backend
+  api_client.py           login no Supabase; leituras, consultas e presenças no backend
   roles.py                papéis que marcam consultas e registam presenças
-  pages/                  nova_consulta.py, previsoes.py, registar_presenca.py
+  pages/                  nova_consulta.py, previsoes.py, registar_presenca.py, auditoria.py
 generator/
   Dockerfile              imagem do gerador (inclui o CSV do dataset)
   src/generator.py        reproduz o dataset no Kafka (marcações e resultados)
@@ -388,8 +393,9 @@ Cabeçalho `Authorization: Bearer <access_token da sessão Supabase>`. Regista s
 { "outcomes": [ { "appointment_id": 10, "no_show": true }, { "appointment_id": 11, "no_show": false } ] }
 ```
 
-Só grava consultas que já aconteceram (dia até hoje, em UTC). As outras, e as que não existem, vêm em `ignored`. Por
-cada consulta gravada publica um `AppointmentOutcome` no tópico `appointment-outcomes`.
+Só grava consultas que já aconteceram (dia até hoje, em UTC). As outras, e as que não existem, vêm em `ignored`. A
+função `record_attendance` grava as presenças e o registo no `audit_log` numa só transação. Por cada consulta gravada
+publica um `AppointmentOutcome` no tópico `appointment-outcomes`.
 
 | Código | Quando |
 |---|---|
@@ -397,7 +403,19 @@ cada consulta gravada publica um `AppointmentOutcome` no tópico `appointment-ou
 | 400 | Corpo inválido, lista vazia ou com mais de 500, consulta repetida |
 | 401 | Sem token ou sessão inválida |
 | 403 | Conta sem perfil em `profiles`, ou papel `doctor` |
-| 500 | Erro interno; `saved` diz quantas ficaram gravadas antes do erro |
+| 500 | Erro interno; não ficou nada gravado (`"saved": 0`) |
+
+### Leituras
+
+Todas com o cabeçalho `Authorization: Bearer <access_token>`. As que mostram dados de pacientes ficam no `audit_log`
+antes de responder: se o registo falhar, respondem 500 sem os dados. Parâmetros inválidos dão 400.
+
+| Rota | Parâmetros | Devolve | Papéis | Auditoria |
+|---|---|---|---|---|
+| `GET /api/v1/predictions` | `start`, `end`, `only_pending`, `min_probability`, `limit` (até 500) | `{"counts": {"total", "predicted", "high_risk"}, "rows": [...]}`, da pontuação mais alta para a mais baixa | todos | `view_predictions` |
+| `GET /api/v1/appointments/date-range` | — | `{"first", "last"}` (dias da primeira e da última consulta) | todos | não (sem dados de pacientes) |
+| `GET /api/v1/attendance/pending` | `day` | `{"rows": [...]}`, uma linha por consulta sem presença registada | `receptionist`, `admin` | `view_pending_attendance` |
+| `GET /api/v1/audit` | `patient_id` (opcional), `limit` (até 500, 100 por omissão) | `{"rows": [...]}`, os mais recentes primeiro, com `user_name` e `user_role` | `admin` | `view_audit` |
 
 ### `GET /health` e `GET /health/live`
 
@@ -431,7 +449,7 @@ user=8b1d... role=receptionist patient_id=7 new_patient=false probability=0.4213
 appointment_id=1043
 ```
 
-(numa só linha). As presenças acrescentam `outcomes`, `saved` e `ignored`. Os erros 5xx ficam com nível `ERROR`; os
+(numa só linha). As presenças acrescentam `outcomes`, `saved` e `ignored`; as leituras, `rows`. Os erros 5xx ficam com nível `ERROR`; os
 `/health` com resposta 200 não ficam no log, porque o Kubernetes chama-os a cada 5 s. O `request_id` vem no cabeçalho
 `X-Request-ID` da resposta; se o pedido já trouxer um (até 64 letras, números, `.`, `_` ou `-`), é esse o usado.
 
@@ -445,29 +463,52 @@ appointment_id=1043
 | `predictions` | Uma previsão por consulta e por modelo |
 | `appointment_overview` | Vista para o frontend: consulta + paciente + previsão |
 | `neighbourhood_stats` | Vista com faltas por bairro (só consultas passadas), usada pelo backend |
-| `create_appointment_with_prediction` | Função transacional; só o backend (service role) a pode chamar |
+| `audit_log` | Quem fez o quê, a que consultas e pacientes, e quando (FR-04); só cresce |
+| `create_appointment_with_prediction` | Função transacional: paciente, consulta, previsão e auditoria; só o backend (service role) a pode chamar |
+| `record_attendance` | Função transacional: presenças de consultas passadas e auditoria; só o backend |
 
-Com RLS ativo, só os funcionários (contas com linha em `profiles`) leem os dados, e ninguém escreve pela API:
-pacientes e consultas são criados pelo backend, através da função transacional, e as presenças também passam pelo
-backend. O backend usa a secret key, que ignora o RLS, e por isso exige sempre um token válido e aplica os papéis.
+Pela API do Supabase, o frontend (publishable key + token do utilizador) só lê o próprio perfil, no login. Tudo o
+resto passa pelo backend: as tabelas e as vistas não dão nenhum privilégio ao `anon` nem ao `authenticated`, e uma
+leitura direta dá erro de permissão. Assim nenhuma leitura escapa ao `audit_log`, porque o Postgres não tem triggers
+em `SELECT`. O backend usa a secret key, que ignora o RLS, e por isso exige sempre um token válido e aplica os papéis.
 
 ### Papéis
 
 | Ação | `admin` | `doctor` | `receptionist` | Onde é aplicado |
 |---|---|---|---|---|
-| Ler pacientes, consultas e previsões | sim | sim | sim | RLS: `(SELECT staff_role()) IS NOT NULL` |
+| Ver previsões | sim | sim | sim | Backend: `@require_auth` (conta com perfil) |
 | Marcar consulta | sim | não | sim | Backend: `@require_role(*FRONT_DESK)` |
-| Registar presenças | sim | não | sim | Backend: `@require_role(*FRONT_DESK)` |
+| Ver consultas por registar e registar presenças | sim | não | sim | Backend: `@require_role(*FRONT_DESK)` |
+| Ver a auditoria | sim | não | não | Backend: `@require_role("admin")` |
 
-- `staff_role()` devolve o papel de quem faz o pedido, ou `NULL` se a conta não tiver perfil: uma conta criada com o
-  signup aberto por engano não lê nada. É `SECURITY DEFINER` para ler `profiles` sem passar pelo RLS; o `anon` não a
-  pode chamar.
+- Uma conta sem linha em `profiles` (criada com o signup aberto por engano, por exemplo) recebe 403 em tudo.
 - `profiles` só tem política de leitura do próprio perfil: ninguém cria o seu perfil nem muda o seu papel pela API.
-- O frontend recusa no login uma conta sem perfil e, para o `doctor`, não mostra os formulários de Nova consulta e
-  Registar presença. É só para não mostrar um formulário que ia falhar: quem decide são o RLS e o backend.
-- O backend lê o papel em `profiles` a cada pedido de escrita (mais uma ida à BD por pedido). A
-  alternativa sem esse custo é pôr o papel no JWT com um Custom Access Token Hook do Supabase.
+- O frontend recusa no login uma conta sem perfil e não mostra a quem não tem o papel os formulários de Nova consulta
+  e Registar presença, nem a página Auditoria. É só para não mostrar uma página que ia falhar: quem decide é o backend.
+- O backend lê o papel em `profiles` a cada pedido (mais uma ida à BD). A alternativa sem esse custo é pôr o papel no
+  JWT com um Custom Access Token Hook do Supabase.
 - O papel aparece na linha de log de cada pedido (`role=...`).
+
+### Auditoria
+
+O `audit_log` responde a "quem viu ou alterou o paciente Y, e quando?" (FR-04). Cada linha tem o funcionário
+(`user_id`), a ação, as consultas e os pacientes envolvidos (arrays), os detalhes (filtros de uma leitura, contagens
+de um registo) e o `request_id`, o mesmo da linha de log do backend.
+
+| Ação | Quando | Gravada |
+|---|---|---|
+| `create_appointment` | Marcação | Na mesma transação da consulta (NFR-04) |
+| `register_attendance` | Registo de presenças (só se gravou alguma) | Na mesma transação das presenças |
+| `view_predictions` | Página Previsões: as linhas mostradas (até 500) | Antes de devolver os dados |
+| `view_pending_attendance` | Página Registar presença: as consultas do dia | Antes de devolver os dados |
+| `view_audit` | Página Auditoria | Antes de devolver os dados |
+
+- Só cresce: nem o backend (`service_role`) pode alterar ou apagar linhas; só o dono das tabelas, no SQL Editor.
+- Não tem chaves estrangeiras: o registo fica mesmo que o paciente, a consulta ou o perfil sejam apagados.
+- O Streamlit volta a correr a página a cada mudança de filtro, por isso cada mudança é uma leitura nova e um registo
+  novo.
+- O admin vê-o na página Auditoria, com filtro por paciente. No SQL Editor:
+  `SELECT * FROM audit_log WHERE 7 = ANY(patient_ids) ORDER BY created_at DESC;` (usa o índice GIN).
 
 ## Dataset e licença
 

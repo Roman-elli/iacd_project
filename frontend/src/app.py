@@ -82,4 +82,5 @@ with col3:
         st.rerun()
 
 st.markdown("---")
-st.write("Escolha uma opção no menu lateral (Previsões, Nova Consulta ou Registar Presença) para começar a trabalhar.")
+st.write("Escolha uma opção no menu lateral (Previsões, Nova Consulta, Registar Presença ou, para administradores, "
+         "Auditoria) para começar a trabalhar.")

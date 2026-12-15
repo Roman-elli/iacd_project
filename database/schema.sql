@@ -49,6 +49,26 @@ CREATE TABLE IF NOT EXISTS predictions (
     UNIQUE (appointment_id, model_name)             -- uma previsão por consulta e por modelo
 );
 
+-- Auditoria (FR-04): quem fez o quê, a que consultas e pacientes, e quando. Só o backend escreve, e ninguém
+-- altera nem apaga (ver os REVOKE no fim). Sem chaves estrangeiras: o registo fica mesmo que o paciente, a
+-- consulta ou o perfil sejam apagados.
+CREATE TABLE IF NOT EXISTS audit_log (
+    audit_id        BIGSERIAL PRIMARY KEY,
+    user_id         UUID NOT NULL,                  -- funcionário que fez o pedido (auth.users / profiles)
+    action          VARCHAR(40) NOT NULL CHECK (action IN (
+                        'create_appointment', 'register_attendance',
+                        'view_predictions', 'view_pending_attendance', 'view_audit')),
+    appointment_ids BIGINT[] NOT NULL DEFAULT '{}', -- consultas criadas, alteradas ou mostradas
+    patient_ids     BIGINT[] NOT NULL DEFAULT '{}', -- pacientes dessas consultas
+    details         JSONB NOT NULL DEFAULT '{}',    -- filtros de uma leitura, contagens de um registo
+    request_id      VARCHAR(64),                    -- o mesmo da linha de log do backend (X-Request-ID)
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- "Quem viu o paciente Y?" pesquisa dentro do array; as consultas recentes vêm por data
+CREATE INDEX IF NOT EXISTS idx_audit_log_patients ON audit_log USING gin (patient_ids);
+CREATE INDEX IF NOT EXISTS idx_audit_log_created  ON audit_log (created_at DESC);
+
 -- As vistas são apagadas e recriadas (não guardam dados): CREATE OR REPLACE VIEW não consegue
 -- mudar a ordem nem o nome das colunas de uma versão anterior.
 DROP VIEW IF EXISTS appointment_overview;
@@ -86,8 +106,10 @@ JOIN patients p ON p.patient_id = a.patient_id
 WHERE a.no_show IS NOT NULL
 GROUP BY upper(trim(p.neighbourhood));
 
--- Cria (se for novo) o paciente, a consulta e a previsão numa só transação: ou fica tudo, ou nada.
--- p_patient é NULL quando o paciente já existe. Devolve o appointment_id da consulta criada.
+-- Cria (se for novo) o paciente, a consulta, a previsão e o registo de auditoria numa só transação: ou fica
+-- tudo, ou nada (NFR-04). p_patient é NULL quando o paciente já existe. Devolve o appointment_id criado.
+-- A versão anterior não tinha p_request_id; apaga-se porque uma assinatura diferente criaria outra função.
+DROP FUNCTION IF EXISTS create_appointment_with_prediction(BIGINT, JSONB, TIMESTAMPTZ, DATE, BOOLEAN, UUID, TEXT, REAL, BOOLEAN);
 CREATE OR REPLACE FUNCTION create_appointment_with_prediction(
     p_patient_id        BIGINT,
     p_patient           JSONB,
@@ -97,7 +119,8 @@ CREATE OR REPLACE FUNCTION create_appointment_with_prediction(
     p_created_by        UUID,
     p_model_name        TEXT,
     p_probability       REAL,
-    p_predicted_no_show BOOLEAN
+    p_predicted_no_show BOOLEAN,
+    p_request_id        TEXT DEFAULT NULL           -- NULL: chamada de um backend anterior a este campo
 ) RETURNS BIGINT
 LANGUAGE plpgsql
 SET search_path = public
@@ -120,60 +143,87 @@ BEGIN
     INSERT INTO predictions (appointment_id, model_name, probability, predicted_no_show)
     VALUES (v_appointment_id, p_model_name, p_probability, p_predicted_no_show);
 
+    INSERT INTO audit_log (user_id, action, appointment_ids, patient_ids, details, request_id)
+    VALUES (p_created_by, 'create_appointment', ARRAY[v_appointment_id], ARRAY[p_patient_id],
+            jsonb_build_object('new_patient', p_patient IS NOT NULL), p_request_id);
+
     RETURN v_appointment_id;
 END;
 $$;
 
--- Só o backend (secret key = service_role) pode chamar a função
-REVOKE EXECUTE ON FUNCTION create_appointment_with_prediction(BIGINT, JSONB, TIMESTAMPTZ, DATE, BOOLEAN, UUID, TEXT, REAL, BOOLEAN)
-    FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION create_appointment_with_prediction(BIGINT, JSONB, TIMESTAMPTZ, DATE, BOOLEAN, UUID, TEXT, REAL, BOOLEAN)
-    TO service_role;
+-- Grava as presenças (no_show = false) e faltas (true) de consultas que já aconteceram (dia <= p_today) e o
+-- registo de auditoria, numa só transação. p_outcomes: [{"appointment_id": 10, "no_show": true}, ...].
+-- Devolve as consultas gravadas; as outras (futuras ou inexistentes) ficam como estavam.
+CREATE OR REPLACE FUNCTION record_attendance(
+    p_outcomes   JSONB,
+    p_today      DATE,
+    p_user_id    UUID,
+    p_request_id TEXT DEFAULT NULL
+) RETURNS TABLE (appointment_id BIGINT, no_show BOOLEAN)
+LANGUAGE sql
+SET search_path = public
+AS $$
+    WITH input AS (
+        SELECT (o->>'appointment_id')::BIGINT AS id, (o->>'no_show')::BOOLEAN AS value
+        FROM jsonb_array_elements(p_outcomes) AS o
+    ), updated AS (
+        UPDATE appointments a SET no_show = i.value
+        FROM input i
+        WHERE a.appointment_id = i.id AND a.appointment_day <= p_today
+        RETURNING a.appointment_id, a.patient_id, a.no_show
+    ), audit AS (
+        INSERT INTO audit_log (user_id, action, appointment_ids, patient_ids, details, request_id)
+        SELECT p_user_id, 'register_attendance',
+               array_agg(u.appointment_id ORDER BY u.appointment_id),
+               array_agg(DISTINCT u.patient_id),
+               jsonb_build_object('no_shows', count(*) FILTER (WHERE u.no_show), 'requested', jsonb_array_length(p_outcomes)),
+               p_request_id
+        FROM updated u
+        HAVING count(*) > 0
+    )
+    SELECT u.appointment_id, u.no_show FROM updated u ORDER BY u.appointment_id;
+$$;
 
--- Row Level Security: só funcionários (contas com linha em profiles) leem os dados; ninguém escreve pela API.
--- O backend usa a secret key (service_role), que ignora o RLS, e aplica os papéis em api/auth.py.
+-- Só o backend (secret key = service_role) pode chamar as funções
+REVOKE EXECUTE ON FUNCTION create_appointment_with_prediction(BIGINT, JSONB, TIMESTAMPTZ, DATE, BOOLEAN, UUID, TEXT, REAL, BOOLEAN, TEXT)
+    FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION create_appointment_with_prediction(BIGINT, JSONB, TIMESTAMPTZ, DATE, BOOLEAN, UUID, TEXT, REAL, BOOLEAN, TEXT)
+    TO service_role;
+REVOKE EXECUTE ON FUNCTION record_attendance(JSONB, DATE, UUID, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION record_attendance(JSONB, DATE, UUID, TEXT) TO service_role;
+
+-- Acesso pela API do Supabase: o frontend (publishable key + token do utilizador) só lê o próprio perfil, no
+-- login. Tudo o resto passa pelo backend, que exige login e papel (api/auth.py) e regista cada acesso no
+-- audit_log: uma leitura direta não ficaria registada, porque o Postgres não tem triggers em SELECT.
+-- O backend usa a secret key (service_role), que ignora o RLS.
 ALTER TABLE profiles     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE patients     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE appointments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE predictions  ENABLE ROW LEVEL SECURITY;
+ALTER TABLE audit_log    ENABLE ROW LEVEL SECURITY;
 
--- CREATE POLICY não tem IF NOT EXISTS: apaga-se antes para o ficheiro poder correr outra vez
+-- CREATE POLICY não tem IF NOT EXISTS: apaga-se antes para o ficheiro poder correr outra vez.
+-- profiles não tem política de escrita: ninguém cria o próprio perfil nem muda o próprio papel.
 DROP POLICY IF EXISTS "Ler o próprio perfil" ON profiles;
 CREATE POLICY "Ler o próprio perfil" ON profiles
     FOR SELECT TO authenticated USING (id = auth.uid());
 
--- Papel de quem faz o pedido; NULL se a conta não tiver perfil (não é funcionário).
--- SECURITY DEFINER: lê profiles sem passar pelo RLS de profiles. Nas políticas aparece como
--- (SELECT staff_role()), que o Postgres calcula uma vez por query e não uma vez por linha.
-CREATE OR REPLACE FUNCTION staff_role() RETURNS TEXT
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
-AS $$ SELECT role FROM profiles WHERE id = auth.uid() $$;
-REVOKE EXECUTE ON FUNCTION staff_role() FROM PUBLIC, anon;
-GRANT  EXECUTE ON FUNCTION staff_role() TO authenticated;
-
--- Os três papéis leem tudo; uma conta sem perfil (signup aberto por engano, por exemplo) não lê nada.
--- As vistas têm security_invoker, por isso herdam estas regras. profiles não tem política de UPDATE:
--- ninguém muda o próprio papel pela API.
+-- Políticas de versões anteriores: leitura direta pelos funcionários (staff_role), inserts e presenças
+-- feitos pelo frontend. Já não existem; apagam-se para uma BD antiga ficar igual a uma nova.
 DROP POLICY IF EXISTS "Ler pacientes" ON patients;
-CREATE POLICY "Ler pacientes" ON patients
-    FOR SELECT TO authenticated USING ((SELECT staff_role()) IS NOT NULL);
-
 DROP POLICY IF EXISTS "Ler consultas" ON appointments;
-CREATE POLICY "Ler consultas" ON appointments
-    FOR SELECT TO authenticated USING ((SELECT staff_role()) IS NOT NULL);
-
--- Pacientes e consultas só são criados pelo backend (com validação e previsão).
--- Apagam-se as políticas antigas que deixavam o frontend inserir diretamente.
+DROP POLICY IF EXISTS "Ler previsões" ON predictions;
 DROP POLICY IF EXISTS "Criar pacientes" ON patients;
 DROP POLICY IF EXISTS "Criar consultas" ON appointments;
-
--- Presenças/faltas também só pelo backend (POST /api/v1/attendance): só grava consultas que já aconteceram
--- e publica o resultado no Kafka. O Supabase dá UPDATE à tabela inteira por omissão; tira-se ao frontend.
--- O GRANT de coluna e a política são de uma versão anterior, em que o frontend gravava diretamente.
-REVOKE UPDATE ON appointments FROM authenticated;
-REVOKE UPDATE (no_show) ON appointments FROM authenticated;
 DROP POLICY IF EXISTS "Registar presença" ON appointments;
+DROP FUNCTION IF EXISTS staff_role();
 
-DROP POLICY IF EXISTS "Ler previsões" ON predictions;
-CREATE POLICY "Ler previsões" ON predictions
-    FOR SELECT TO authenticated USING ((SELECT staff_role()) IS NOT NULL);
+-- O Supabase dá todos os privilégios nas tabelas novas aos papéis da API; tiram-se ao anon e ao authenticated
+-- (incluindo o GRANT de coluna de uma versão anterior). Sem eles, uma leitura direta dá erro de permissão em
+-- vez de uma lista vazia.
+REVOKE ALL ON patients, appointments, predictions, audit_log, appointment_overview, neighbourhood_stats
+    FROM anon, authenticated;
+REVOKE UPDATE (no_show) ON appointments FROM authenticated;
+
+-- audit_log só cresce: nem o backend altera ou apaga registos (só o dono das tabelas, no SQL Editor)
+REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM service_role;
