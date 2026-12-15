@@ -355,6 +355,10 @@ docker compose -f infra/docker-compose.yml --profile train down                 
 uv run pytest
 ```
 
+O GitHub Actions ([.github/workflows/testes.yml](.github/workflows/testes.yml)) corre esta suite em cada pull request
+e em cada push para o `main`, e verifica que os manifestos do Kubernetes se montam (`kubectl kustomize infra/k8s`).
+Lá, os testes dos jobs Spark fazem skip (ver [spark/README.md](spark/README.md#testes)).
+
 Os testes não usam o Supabase real (é substituído por um fake em memória) nem leem o `.env`. Os testes do
 [schema.sql](database/schema.sql) correm num Postgres local criado pelo `pgserver`. Os testes de contrato garantem que:
 
