@@ -11,7 +11,7 @@ line-length = 120
 target-version = "py312"
 extend-exclude = ["mlops/notebooks"]
 # As mesmas pastas que o tests/conftest.py põe no sys.path: os imports delas contam como do projeto
-src = ["backend/src", "frontend/src", "mlops", "database", "generator/src", "spark/jobs", "shared", "tests"]
+src = ["backend/src", "frontend/src", "mlops", "database", "generator/src", "spark/jobs", "scripts", "shared", "tests"]
 
 [tool.ruff.lint]
 # pycodestyle, pyflakes, isort, pyupgrade e bugbear

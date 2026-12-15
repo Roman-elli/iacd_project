@@ -199,6 +199,7 @@ spark/
   jobs/event_metrics.py   job em lote: Kafka → previsões, métricas e drift em Parquet
   jobs/monitoring.py      a parte sem Spark: pontuar, ROC-AUC, PSI e veredicto da NFR-05
 shared/noshow_shared/     código partilhado: features, risco do bairro, eventos do Kafka
+scripts/                  medição da latência do backend (NFR-01, 02 e 06) e limpeza dos pacientes de teste
 tests/                    pytest, uma pasta por parte: backend, frontend, database, mlops, shared, generator,
                           spark, infra (Dockerfiles, compose, versões) e contracts (frontend ↔ backend)
 tests/support/            código de apoio: dados sintéticos, fakes do Supabase e do modelo, app do backend

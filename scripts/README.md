@@ -1,0 +1,83 @@
+# Scripts de medição
+
+| Ficheiro | O que faz |
+|---|---|
+| [medir_latencia.py](medir_latencia.py) | Mede a latência e os erros de `POST /api/v1/predict-and-save` (NFR-01, NFR-02 e NFR-06) |
+| [limpar_medicao.sql](limpar_medicao.sql) | Apaga os pacientes que as medições criaram, com as consultas e as previsões |
+
+## Como mede
+
+- **Corre dentro do cluster**, num pod `python:3.12-slim` (o script só usa a biblioteca padrão). O backend não tem
+  porta exposta, e um `kubectl port-forward` liga a um só pod. Lá dentro, `http://backend:5000` distribui os pedidos
+  pelas 2 réplicas e continua a responder quando um pod morre (NFR-06).
+- **Um pedido de cada vez**, depois de 10 de aquecimento que não contam.
+  - Pedidos pares: um **paciente novo**.
+  - Pedidos ímpares: o **paciente existente** criado no pedido anterior.
+
+  Todos marcam a consulta para daqui a 7 dias, com a conta `receptionist` da medição.
+- **Latência:** do envio do pedido até ao fim da resposta.
+- **Erro:** um status diferente de 201, ou uma falha de rede (status 0).
+- **Resumo:** a mediana, o p95 (*nearest-rank*) e o máximo contam só os pedidos com 201. Os erros contam-se à parte.
+- **Pacientes:** só no intervalo `[9 000 000 000 000 000, 9 100 000 000 000 000[`, acima de todos os do dataset
+  (o maior é 999 981 631 772 427) e abaixo do paciente da demo. O script recusa-se a correr fora dele.
+- Cada pedido leva o `X-Request-ID` `medir-<corrida>-<n>`. Com ele encontra-se a linha do log do backend
+  (`kubectl logs -l app=backend --prefix | grep medir-`) e a do `audit_log`.
+
+| Variável | Obrigatória | Por omissão |
+|---|---|---|
+| `SUPABASE_URL`, `SUPABASE_KEY` | sim | as do `.env` |
+| `MEDICAO_EMAIL`, `MEDICAO_PASSWORD` | sim | conta `receptionist` só para medições |
+| `BACKEND_URL` | não | `http://backend:5000` |
+| `N` | não | `200` |
+| `AQUECIMENTO` | não | `10` |
+| `PRIMEIRO_PACIENTE` | não | `9000000000000000` |
+
+O CSV sai no stdout, uma linha por pedido, com as colunas `pedido`, `instante_utc`, `paciente`, `tipo`, `status`,
+`latencia_ms`, `request_id` e `erro`. O progresso e o resumo saem no stderr.
+
+## Correr
+
+Os comandos são para bash (Git Bash no Windows) e correm a partir da raiz. No PowerShell 5, o `>` grava o CSV em
+UTF-16.
+
+```bash
+# 0. Base de dados sem restos de medições anteriores: scripts/limpar_medicao.sql no SQL Editor do Supabase
+#    (um paciente que já exista dá 409 e conta como erro)
+
+# 1. Pod de medição, no namespace da app
+kubectl run medir-latencia -n no-show-predictor --image=python:3.12-slim --restart=Never --command -- sleep 7200
+kubectl wait -n no-show-predictor --for=condition=Ready pod/medir-latencia
+
+# 2. Medir: o script entra pelo stdin; o CSV vem para o ficheiro e o progresso fica no terminal
+set -a; source .env; set +a                     # SUPABASE_URL e SUPABASE_KEY
+mkdir -p docs/medicoes
+kubectl exec -i -n no-show-predictor medir-latencia -- env \
+  SUPABASE_URL="$SUPABASE_URL" SUPABASE_KEY="$SUPABASE_KEY" \
+  MEDICAO_EMAIL="<email da conta>" MEDICAO_PASSWORD="<password>" N=200 \
+  python - < scripts/medir_latencia.py > docs/medicoes/nfr02.csv
+
+# 3. Arrumar: apagar o pod e correr outra vez o scripts/limpar_medicao.sql
+kubectl delete pod -n no-show-predictor medir-latencia
+```
+
+Teste rápido antes da medição a sério: `N=10 AQUECIMENTO=0`, seguido de `limpar_medicao.sql`.
+
+### NFR-06: apagar uma réplica a meio
+
+Noutro terminal, quando o progresso mostrar `100/200 pedidos`:
+
+```bash
+NS=no-show-predictor
+kubectl delete -n $NS $(kubectl get pod -n $NS -l app=backend -o name | head -1) --wait=false; date -u +%T.%3N
+until [ "$(kubectl get deploy backend -n $NS -o jsonpath='{.status.readyReplicas}')" = 2 ]; do sleep 1; done
+date -u +%T.%3N                                  # a diferença é o tempo até haver de novo 2 réplicas prontas
+```
+
+O CSV mostra quais pedidos falharam e quando, pela coluna `instante_utc`.
+
+## Depois de medir
+
+- Os resultados e as condições (máquina, recursos do minikube, rede, imagens) ficam na issue da medição e na folha
+  NFRs do workbook.
+- O `audit_log` guarda uma linha `create_appointment` por pedido, com o `request_id` `medir-...`. Não se apaga,
+  porque só cresce.
