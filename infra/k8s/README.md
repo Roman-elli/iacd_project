@@ -33,13 +33,13 @@ minikube addons enable metrics-server
 
 # 2. Imagens: construídas no Docker e carregadas no minikube (que usa containerd e não as vê)
 docker compose -f infra/docker-compose.yml build backend frontend
-docker tag infra-backend:latest noshow-backend:0.7
+docker tag infra-backend:latest noshow-backend:0.8
 docker tag infra-frontend:latest noshow-frontend:0.6
 docker build -f generator/Dockerfile -t noshow-generator:0.1 .
 docker build -f spark/Dockerfile -t noshow-spark:0.2 .
 docker build -t noshow-mlflow:0.1 infra/mlflow
 docker build -f mlops/Dockerfile -t noshow-mlops:0.1 .
-minikube image load noshow-backend:0.7
+minikube image load noshow-backend:0.8
 minikube image load noshow-frontend:0.6
 minikube image load noshow-generator:0.1
 minikube image load noshow-spark:0.2
@@ -84,9 +84,15 @@ kubectl delete -f infra/k8s/training-job.yaml               # antes de voltar a 
 Se a imagem mudou, volta a construí-la e a carregá-la (`docker build -f mlops/Dockerfile -t noshow-mlops:0.1 .` e
 `minikube image load noshow-mlops:0.1`; com a mesma tag, apaga antes a imagem velha com `minikube image rm`).
 
-Depois da primeira versão `production`, o backend passa a carregar o modelo do registry: acrescenta `MLFLOW_TRACKING_URI`
-com o valor `http://mlflow:5000` ao `env` de `backend.yaml` e corre `kubectl apply -k infra/k8s` e
-`kubectl rollout restart deploy/backend -n no-show-predictor`. Antes disso não o faças: sem versão `production`, o backend não arranca.
+O backend carrega no arranque o modelo com o alias `production` do registry (`MLFLOW_TRACKING_URI` em `backend.yaml`).
+Se o MLflow não responder ou ainda não houver versão `production`, arranca com o modelo do volume `models` e o
+`/health` mostra `"source": "volume"` e `mlflow_error`. Depois de um treino, reinicia-o para carregar a versão nova:
+
+```bash
+kubectl rollout restart deploy/backend -n no-show-predictor
+kubectl exec -n no-show-predictor deploy/backend -- python -c \
+  "import urllib.request; print(urllib.request.urlopen('http://localhost:5000/health').read().decode())"   # "source": "mlflow"
+```
 
 ## Abrir a aplicação
 
@@ -100,8 +106,8 @@ Alternativa: `minikube tunnel` num terminal à parte e a app fica em http://127.
 
 ```bash
 docker compose -f infra/docker-compose.yml build backend      # ou frontend
-docker tag infra-backend:latest noshow-backend:0.8          # versão nova: subir também a tag em backend.yaml
-minikube image load noshow-backend:0.8
+docker tag infra-backend:latest noshow-backend:0.9          # versão nova: subir também a tag em backend.yaml
+minikube image load noshow-backend:0.9
 kubectl apply -k infra/k8s
 ```
 

@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: backend
-          image: noshow-backend:0.7     # construída localmente e carregada com "minikube image load"
+          image: noshow-backend:0.8     # construída localmente e carregada com "minikube image load"
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5000
@@ -28,9 +28,17 @@ spec:
               valueFrom: {secretKeyRef: {name: supabase, key: SUPABASE_URL}}
             - name: SUPABASE_SECRET_KEY
               valueFrom: {secretKeyRef: {name: supabase, key: SUPABASE_SECRET_KEY}}
+            # Modelo com o alias production do registry; se o MLflow falhar no arranque, usa o do volume models
+            - name: MLFLOW_TRACKING_URI
+              value: http://mlflow:5000
+            # Desistir depressa do MLflow (por omissão: 7 tentativas e 120 s), para o fallback chegar antes da liveness
+            - name: MLFLOW_HTTP_REQUEST_MAX_RETRIES
+              value: "1"
+            - name: MLFLOW_HTTP_REQUEST_TIMEOUT
+              value: "10"
           volumeMounts:
             - name: models
-              mountPath: /models          # MODELS_DIR na imagem
+              mountPath: /models          # MODELS_DIR na imagem (sem MLflow, ou se o MLflow falhar)
               readOnly: true
           # Pronto = modelo carregado e BD a responder (503 se o Supabase falhar: o pod sai do Service)
           readinessProbe:

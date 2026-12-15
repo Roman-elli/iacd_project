@@ -158,6 +158,27 @@ def test_create_app_carrega_o_modelo_do_mlflow_registry(db, monkeypatch, trained
     assert app.test_client().get("/health").get_json()["model"]["registry"]["version"] == "3"
 
 
+def test_create_app_sem_mlflow_usa_o_modelo_do_volume(db, monkeypatch, trained_artifacts):
+    """MLflow em baixo no arranque: o backend arranca na mesma, com o modelo de MODELS_DIR (NFR-06)."""
+
+    class FakeClient:
+        def get_model_version_by_alias(self, name, alias):
+            raise ConnectionError("mlflow:5000 recusou a ligação")
+
+    fake_mlflow = types.SimpleNamespace(set_tracking_uri=lambda uri: None, MlflowClient=FakeClient)
+    monkeypatch.setitem(sys.modules, "mlflow", fake_mlflow)
+    monkeypatch.setattr(MLEngine, "_instance", None)
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
+    monkeypatch.setenv("MODELS_DIR", str(trained_artifacts[0]))
+
+    app = load_backend_app().create_app(db=db)
+
+    assert MLEngine(models_dir="").threshold == 0.42
+    model = app.test_client().get("/health").get_json()["model"]
+    assert model["source"] == "volume"
+    assert model["mlflow_error"] == "ConnectionError"
+
+
 def test_create_app_sem_chaves_falha_com_mensagem_clara(monkeypatch, engine):
     monkeypatch.delenv("SUPABASE_SECRET_KEY", raising=False)
     with pytest.raises(RuntimeError, match="SUPABASE_SECRET_KEY"):
