@@ -27,7 +27,7 @@ from pyspark.sql import functions as F
 
 import monitoring as mon
 import supabase_db
-from event_metrics import add_neighbourhood_risk, score
+from event_metrics import score
 from noshow_shared.features import smoothed_risk
 
 logger = logging.getLogger("daily_predictions")
@@ -91,8 +91,8 @@ def build_inputs(
     )
 
     risk, global_rate = neighbourhood_risk(known, patients, model)
-    if risk is None:  # BD sem resultados: o risco do treino, como o backend
-        return add_neighbourhood_risk(spark, inputs, model)
+    if risk is None:  # BD sem resultados: a taxa global do dataset em todos os bairros, como o treino e o backend
+        return inputs.withColumn("neighbourhood_risk", F.lit(float(model.neighbourhood_risk["DEFAULT_RISK"])))
     # Um bairro sem consultas com resultado fica com a taxa global (smoothed_risk com 0 consultas)
     return inputs.join(F.broadcast(risk), "neighbourhood", "left").fillna({"neighbourhood_risk": global_rate})
 

@@ -87,7 +87,7 @@ O notebook e o script de treino exportam, com `save_artifacts` ([mlops/src/train
 |---|---|
 | `model.pkl` | `Pipeline` com o pré-processador e o modelo (nunca ficam dessincronizados) |
 | `model_meta.json` | Colunas esperadas, threshold, nome/versão do modelo, versão do scikit-learn, métricas, suavização dos bairros |
-| `neighbourhood_risk.json` | Risco de cada bairro no treino; usado só se a BD ainda não tiver presenças registadas |
+| `neighbourhood_risk.json` | Risco de cada bairro no treino e a taxa global (`DEFAULT_RISK`). O backend e o job diário só usam o `DEFAULT_RISK`, se a BD ainda não tiver presenças registadas; o job de métricas usa o risco por bairro nas consultas do gerador |
 
 O risco do bairro é suavizado para a média global (`(faltas + 20 × taxa_global) / (consultas + 20)`), para que bairros
 com poucas consultas não fiquem com 0% ou 100%. A API aplica a mesma fórmula às faltas registadas na BD, por isso o
