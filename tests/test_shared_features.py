@@ -68,7 +68,7 @@ def test_lote_igual_a_uma_consulta_de_cada_vez():
     """build_features_batch (jobs em lote) dá o mesmo que build_features (API), linha a linha."""
     rng = np.random.default_rng(0)
     rows = []
-    for i in range(50):
+    for _ in range(50):
         scheduled_at = SCHEDULED_AT + timedelta(days=int(rng.integers(0, 60)), hours=int(rng.integers(0, 23)))
         rows.append(dict(
             patient=dict(PATIENT, age=int(rng.integers(0, 110)), gender=str(rng.choice(["F", "M"])),

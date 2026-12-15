@@ -88,7 +88,7 @@ def test_notebook_consegue_importar_src():
     setup = first_cell[: first_cell.index("import src.config as cfg") + len("import src.config as cfg")]
     # Bibliotecas pesadas (shap, sklearn...) não interessam para este teste
     third_party = r"^(import|from) (numpy|pandas|shap|joblib|matplotlib|tqdm|sklearn)\b"
-    setup = "\n".join(l for l in setup.splitlines() if not re.match(third_party, l))
+    setup = "\n".join(line for line in setup.splitlines() if not re.match(third_party, line))
     r = subprocess.run([sys.executable, "-c", setup],
                        cwd=PROJECT_ROOT / "mlops" / "notebooks", capture_output=True)
     assert r.returncode == 0, r.stderr.decode()[-300:]

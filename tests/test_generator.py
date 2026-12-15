@@ -135,7 +135,7 @@ def test_ids_nao_chocam_com_a_bd_nem_entre_arranques(rows):
     assert len(set(ids)) == len(ids)
     assert min(ids) >= gen.ID_OFFSET
     assert max(ids) <= 2**63 - 1
-    assert all(i // gen.ID_OFFSET == e.hospital_id for i, (_, e) in zip(ids, first.of(TOPIC_APPOINTMENTS)))
+    assert all(i // gen.ID_OFFSET == e.hospital_id for i, (_, e) in zip(ids, first.of(TOPIC_APPOINTMENTS), strict=False))
 
 
 def test_mesma_semente_mesma_sequencia(rows):
@@ -244,7 +244,7 @@ def test_run_atrasado_retoma_o_ritmo_sem_rajada(rows):
 
     replayer._publish = publish
     gen.run(replayer, rate=10, limit=20, clock=clock, sleep=clock.sleep)
-    gaps = [b - a for a, b in zip(times[1:], times[2:])]
+    gaps = [b - a for a, b in zip(times[1:], times[2:], strict=False)]
     assert gaps == pytest.approx([0.1] * 18)    # depois do atraso, continua a 10/s em vez de despejar 50 de seguida
 
 

@@ -197,7 +197,7 @@ def window_metrics(spark: SparkSession, labeled: DataFrame, model: mon.Model, *,
 def bucket(column: Column, bins: list, labels: list) -> Column:
     """Igual ao pd.cut do treino: intervalos (a, b]."""
     expr = None
-    for low, high, label in zip(bins[:-1], bins[1:], labels):
+    for low, high, label in zip(bins[:-1], bins[1:], labels, strict=True):
         cond = column > low if math.isinf(high) else (column > low) & (column <= high)
         expr = F.when(cond, label) if expr is None else expr.when(cond, label)
     return expr

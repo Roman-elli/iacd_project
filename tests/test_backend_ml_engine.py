@@ -61,7 +61,7 @@ def test_risco_do_bairro_da_bd_igual_ao_do_treino_para_os_mesmos_dados(mlops, ra
     df = mlops.pipeline.transform_data(raw_df)
     grouped = df.groupby(df["Neighbourhood"].str.strip().str.upper())["No-show"]
     stats = [{"neighbourhood": n, "appointments": int(c), "no_shows": int(s)}
-             for n, c, s in zip(grouped.size().index, grouped.size(), grouped.sum())]
+             for n, c, s in zip(grouped.size().index, grouped.size(), grouped.sum(), strict=True)]
     trained = mlops.train.build_neighbourhood_risk(df)
     for neighbourhood in grouped.size().index:
         assert engine.get_neighbourhood_risk(neighbourhood, stats) == pytest.approx(trained[neighbourhood])
@@ -83,7 +83,7 @@ def test_risco_do_bairro_no_treino_igual_ao_que_a_api_calcularia(mlops, raw_df, 
             continue  # BD sem resultados: a API usaria o neighbourhood_risk.json
         grouped = past.groupby(past["Neighbourhood"].str.strip().str.upper())["No-show"]
         stats = [{"neighbourhood": n, "appointments": int(c), "no_shows": int(s)}
-                 for n, c, s in zip(grouped.size().index, grouped.size(), grouped.sum())]
+                 for n, c, s in zip(grouped.size().index, grouped.size(), grouped.sum(), strict=True)]
         assert X.loc[idx, "Neighbourhood_Risk"] == pytest.approx(engine.get_neighbourhood_risk(row["Neighbourhood"], stats))
         checked += 1
     assert checked > 20

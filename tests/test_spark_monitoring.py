@@ -91,7 +91,7 @@ def test_pontua_como_o_backend(trained_artifacts):
     MLEngine._instance = None
     engine = MLEngine(str(models_dir))
     try:
-        for row, probability in zip(pdf.itertuples(), scored["probability"]):
+        for row, probability in zip(pdf.itertuples(), scored["probability"], strict=True):
             features = build_features(
                 patient=dict(gender=row.gender, age=row.age, scholarship=row.scholarship,
                              hipertension=row.hipertension, diabetes=row.diabetes, alcoholism=row.alcoholism,

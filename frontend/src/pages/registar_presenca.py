@@ -61,7 +61,7 @@ edited = st.data_editor(
     },
 )
 
-no_shows = {int(appointment_id): bool(no_show) for appointment_id, no_show in zip(edited["appointment_id"], edited["no_show"])}
+no_shows = {int(appointment_id): bool(no_show) for appointment_id, no_show in zip(edited["appointment_id"], edited["no_show"], strict=True)}
 missed = sum(no_shows.values())
 if st.button(f"Guardar ({len(no_shows) - missed} presenças, {missed} faltas)", type="primary", key="save_attendance"):
     try:

@@ -2,7 +2,6 @@ import os
 import httpx
 from supabase import Client, create_client
 from datetime import date
-from typing import Tuple
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -40,7 +39,7 @@ class APIClient:
     def get_user_profile(self, user_id):
         return self.db.table("profiles").select("name, role").eq("id", user_id).execute().data
         
-    def get_date_bounds(self) -> Tuple[date, date]:
+    def get_date_bounds(self) -> tuple[date, date]:
         """Primeiro e último dia com consultas (GET /api/v1/appointments/date-range); hoje se não houver."""
         bounds = self._request("GET", "/api/v1/appointments/date-range")
         if not bounds["first"]:
@@ -87,8 +86,8 @@ class APIClient:
         try:
             res = self.http.request(method, path, json=json, params=params,
                                     headers={"Authorization": f"Bearer {session.access_token}"})
-        except httpx.HTTPError:
-            raise BackendError("Não foi possível contactar o serviço de previsões. Tenta novamente mais tarde.")
+        except httpx.HTTPError as e:
+            raise BackendError("Não foi possível contactar o serviço de previsões. Tenta novamente mais tarde.") from e
 
         if res.status_code == expected_status:
             return res.json()
