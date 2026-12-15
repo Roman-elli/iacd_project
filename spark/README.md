@@ -113,9 +113,10 @@ A UI do Spark está no driver enquanto o job corre: `kubectl port-forward -n no-
 - Demorou cerca de 1,5 min com 13 mil consultas do gerador.
 - **Modelo:** 12 955 consultas com resultado. Recall de 0,63 (o teste tinha 0,57) e ROC-AUC de 0,728 (o teste tinha
   0,733). Veredicto: `ok`.
-- **Drift:** a hora e o dia da semana da marcação, e o dia da semana da consulta, dão `drift`. É de esperar: o gerador
-  marca tudo "agora" (num só dia, a qualquer hora), e o dataset tem horários de clínica. As restantes 4 variáveis
-  estão `estável`. Mostra que a deteção funciona; uma mudança real nos dados também apareceria aqui.
+- **Drift:** a hora e o dia da semana da marcação, e o dia da semana da consulta, deram `drift`, porque o gerador
+  marcava tudo "agora" (a qualquer hora e em qualquer dia) e o dataset tem horários de clínica. Desde a #39, o gerador
+  mantém a hora e os dias da semana originais e as 7 variáveis ficam `estável` (PSI ~0 numa simulação de 20 mil
+  marcações). Assim, um `drift` passa a indicar uma mudança real nos dados.
 
 ## Testes
 
