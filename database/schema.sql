@@ -38,16 +38,38 @@ CREATE TABLE IF NOT EXISTS appointments (
 CREATE INDEX IF NOT EXISTS idx_appointments_patient ON appointments(patient_id);
 CREATE INDEX IF NOT EXISTS idx_appointments_day     ON appointments(appointment_day);
 
--- Previsões feitas pelos modelos
+-- Previsão atual de cada consulta (uma por consulta). O backend cria-a na marcação; o job Spark diário
+-- (spark/jobs/daily_predictions.py) volta a pontuar as consultas futuras com o histórico, o risco do bairro e
+-- o modelo desse dia (FR-01). A pontuação da marcação fica em initial_*, que nunca muda.
 CREATE TABLE IF NOT EXISTS predictions (
     prediction_id   BIGSERIAL PRIMARY KEY,
     appointment_id  BIGINT NOT NULL REFERENCES appointments(appointment_id) ON DELETE CASCADE,
-    model_name      VARCHAR(50) NOT NULL,           -- ex.: 'XGBoost', 'LightGBM'
+    model_name      VARCHAR(50) NOT NULL,           -- ex.: 'LightGBM_20261214'
     probability     REAL NOT NULL CHECK (probability BETWEEN 0 AND 1),
     predicted_no_show BOOLEAN NOT NULL,
+    initial_probability REAL NOT NULL CHECK (initial_probability BETWEEN 0 AND 1),  -- na marcação
+    initial_model_name  VARCHAR(50) NOT NULL,
+    scored_by       VARCHAR(10) NOT NULL DEFAULT 'app' CHECK (scored_by IN ('app', 'spark')),  -- última pontuação
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (appointment_id, model_name)             -- uma previsão por consulta e por modelo
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Versões anteriores: sem as colunas initial_*, scored_by e updated_at, e com uma previsão por consulta e por
+-- modelo. As previsões que já existem passam a ser as da marcação.
+ALTER TABLE predictions ADD COLUMN IF NOT EXISTS initial_probability REAL CHECK (initial_probability BETWEEN 0 AND 1);
+ALTER TABLE predictions ADD COLUMN IF NOT EXISTS initial_model_name VARCHAR(50);
+ALTER TABLE predictions ADD COLUMN IF NOT EXISTS scored_by VARCHAR(10) NOT NULL DEFAULT 'app'
+    CHECK (scored_by IN ('app', 'spark'));
+ALTER TABLE predictions ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ;
+UPDATE predictions SET initial_probability = probability WHERE initial_probability IS NULL;
+UPDATE predictions SET initial_model_name = model_name WHERE initial_model_name IS NULL;
+UPDATE predictions SET updated_at = created_at WHERE updated_at IS NULL;
+ALTER TABLE predictions ALTER COLUMN initial_probability SET NOT NULL;
+ALTER TABLE predictions ALTER COLUMN initial_model_name SET NOT NULL;
+ALTER TABLE predictions ALTER COLUMN updated_at SET NOT NULL;
+ALTER TABLE predictions ALTER COLUMN updated_at SET DEFAULT now();
+ALTER TABLE predictions DROP CONSTRAINT IF EXISTS predictions_appointment_id_model_name_key;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_predictions_appointment ON predictions(appointment_id);
 
 -- Auditoria (FR-04): quem fez o quê, a que consultas e pacientes, e quando. Só o backend escreve, e ninguém
 -- altera nem apaga (ver os REVOKE no fim). Sem chaves estrangeiras: o registo fica mesmo que o paciente, a
@@ -89,7 +111,11 @@ SELECT
     p.neighbourhood,
     pr.model_name,
     pr.probability,
-    pr.predicted_no_show
+    pr.predicted_no_show,
+    pr.initial_probability,
+    pr.initial_model_name,
+    pr.scored_by,
+    pr.updated_at
 FROM appointments a
 JOIN patients p          ON p.patient_id      = a.patient_id
 LEFT JOIN predictions pr ON pr.appointment_id = a.appointment_id;
@@ -140,8 +166,9 @@ BEGIN
     VALUES (p_patient_id, p_scheduled_at, p_appointment_day, p_sms_received, p_created_by)
     RETURNING appointment_id INTO v_appointment_id;
 
-    INSERT INTO predictions (appointment_id, model_name, probability, predicted_no_show)
-    VALUES (v_appointment_id, p_model_name, p_probability, p_predicted_no_show);
+    INSERT INTO predictions (appointment_id, model_name, probability, predicted_no_show,
+                             initial_probability, initial_model_name)
+    VALUES (v_appointment_id, p_model_name, p_probability, p_predicted_no_show, p_probability, p_model_name);
 
     INSERT INTO audit_log (user_id, action, appointment_ids, patient_ids, details, request_id)
     VALUES (p_created_by, 'create_appointment', ARRAY[v_appointment_id], ARRAY[p_patient_id],
@@ -184,13 +211,43 @@ AS $$
     SELECT u.appointment_id, u.no_show FROM updated u ORDER BY u.appointment_id;
 $$;
 
--- Só o backend (secret key = service_role) pode chamar as funções
+-- Grava as pontuações do job Spark diário (FR-01) numa só transação. p_rows: [{"appointment_id": 10,
+-- "probability": 0.42, "predicted_no_show": false}, ...]. Só toca em consultas ainda sem resultado: uma presença
+-- registada enquanto o job corria fica como está. Uma consulta sem previsão ganha uma, com initial_* iguais.
+-- Devolve o número de previsões gravadas. Não escreve no audit_log: é um processo, não um funcionário a ver dados.
+CREATE OR REPLACE FUNCTION apply_daily_predictions(p_rows JSONB, p_model_name TEXT)
+RETURNS INTEGER
+LANGUAGE sql
+SET search_path = public
+AS $$
+    WITH input AS (
+        SELECT (r->>'appointment_id')::BIGINT AS id, (r->>'probability')::REAL AS probability,
+               (r->>'predicted_no_show')::BOOLEAN AS predicted_no_show
+        FROM jsonb_array_elements(p_rows) AS r
+    ), saved AS (
+        INSERT INTO predictions AS p (appointment_id, model_name, probability, predicted_no_show,
+                                      initial_probability, initial_model_name, scored_by)
+        SELECT i.id, p_model_name, i.probability, i.predicted_no_show, i.probability, p_model_name, 'spark'
+        FROM input i
+        JOIN appointments a ON a.appointment_id = i.id
+        WHERE a.no_show IS NULL
+        ON CONFLICT (appointment_id) DO UPDATE
+            SET model_name = EXCLUDED.model_name, probability = EXCLUDED.probability,
+                predicted_no_show = EXCLUDED.predicted_no_show, scored_by = 'spark', updated_at = now()
+        RETURNING 1
+    )
+    SELECT count(*)::INTEGER FROM saved;
+$$;
+
+-- Só o backend (secret key = service_role) e o job (dono das tabelas, pelo DATABASE_URL) chamam as funções
 REVOKE EXECUTE ON FUNCTION create_appointment_with_prediction(BIGINT, JSONB, TIMESTAMPTZ, DATE, BOOLEAN, UUID, TEXT, REAL, BOOLEAN, TEXT)
     FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION create_appointment_with_prediction(BIGINT, JSONB, TIMESTAMPTZ, DATE, BOOLEAN, UUID, TEXT, REAL, BOOLEAN, TEXT)
     TO service_role;
 REVOKE EXECUTE ON FUNCTION record_attendance(JSONB, DATE, UUID, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION record_attendance(JSONB, DATE, UUID, TEXT) TO service_role;
+REVOKE EXECUTE ON FUNCTION apply_daily_predictions(JSONB, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION apply_daily_predictions(JSONB, TEXT) TO service_role;
 
 -- Acesso pela API do Supabase: o frontend (publishable key + token do utilizador) só lê o próprio perfil, no
 -- login. Tudo o resto passa pelo backend, que exige login e papel (api/auth.py) e regista cada acesso no

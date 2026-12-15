@@ -141,9 +141,9 @@ def test_funcao_cria_consulta_e_previsao_para_paciente_existente(db):
     appt = db.execute("SELECT patient_id, appointment_day::text, created_by::text FROM appointments "
                       "WHERE appointment_id = %s", [appointment_id]).fetchone()
     assert appt == (7, "2030-01-15", USER_ID)
-    pred = db.execute("SELECT model_name, predicted_no_show FROM predictions WHERE appointment_id = %s",
-                      [appointment_id]).fetchone()
-    assert pred == ("LightGBM_20261026", False)
+    pred = db.execute("SELECT model_name, predicted_no_show, initial_probability, initial_model_name, scored_by "
+                      "FROM predictions WHERE appointment_id = %s", [appointment_id]).fetchone()
+    assert pred == ("LightGBM_20261026", False, pytest.approx(0.42), "LightGBM_20261026", "app")
 
 
 def test_funcao_cria_paciente_novo(db):
@@ -269,6 +269,110 @@ def test_so_o_service_role_chama_record_attendance(past_and_future):
     with pytest.raises(errors.InsufficientPrivilege), past_and_future.transaction():
         as_role(past_and_future, "authenticated")
         record_attendance(past_and_future, {901: True})
+
+
+# ---------------------------------------------------------------- apply_daily_predictions (job Spark do FR-01)
+
+@pytest.fixture
+def scored(db):
+    """Consulta 911 com a previsão da marcação, 912 sem previsão, 913 já com resultado."""
+    db.execute("""INSERT INTO appointments (appointment_id, patient_id, scheduled_at, appointment_day, no_show) VALUES
+                  (911, 7, '2026-12-01', '2030-01-15', NULL), (912, 7, '2026-12-01', '2030-01-16', NULL),
+                  (913, 7, '2026-12-01', '2026-12-02', true)""")
+    db.execute("""INSERT INTO predictions (appointment_id, model_name, probability, predicted_no_show,
+                                           initial_probability, initial_model_name, created_at, updated_at)
+                  VALUES (911, 'LightGBM_20261026', 0.30, false, 0.30, 'LightGBM_20261026',
+                          now() - interval '1 day', now() - interval '1 day')""")
+    return db
+
+
+def save_daily(conn, rows, model="LightGBM_20261214"):
+    """Como o job: spark/jobs/supabase_db.save_daily_predictions, mas na transação do teste."""
+    payload = [{"appointment_id": i, "probability": p, "predicted_no_show": p >= 0.5} for i, p in rows.items()]
+    return conn.execute("SELECT apply_daily_predictions(%s::jsonb, %s)",
+                        [psycopg.types.json.Jsonb(payload), model]).fetchone()[0]
+
+
+def predictions_of(conn):
+    return {r[0]: r[1:] for r in conn.execute(
+        "SELECT appointment_id, round(probability::numeric, 2)::float, predicted_no_show, model_name, "
+        "round(initial_probability::numeric, 2)::float, initial_model_name, scored_by, updated_at > created_at "
+        "FROM predictions ORDER BY 1").fetchall()}
+
+
+def test_daily_atualiza_a_previsao_e_guarda_a_da_marcacao(scored):
+    assert save_daily(scored, {911: 0.55}) == 1
+    assert predictions_of(scored)[911] == (0.55, True, "LightGBM_20261214", 0.30, "LightGBM_20261026", "spark", True)
+
+
+def test_daily_cria_a_previsao_de_uma_consulta_sem_previsao(scored):
+    assert save_daily(scored, {912: 0.2}) == 1
+    assert predictions_of(scored)[912] == (0.2, False, "LightGBM_20261214", 0.2, "LightGBM_20261214", "spark", False)
+
+
+def test_daily_nao_toca_em_consultas_com_resultado_nem_inexistentes(scored):
+    """A presença registada enquanto o job corria ganha: a consulta já não é futura."""
+    assert save_daily(scored, {913: 0.9, 999: 0.9}) == 0
+    assert 913 not in predictions_of(scored)
+
+
+def test_daily_e_uma_so_transacao(scored):
+    with pytest.raises(errors.CheckViolation), scored.transaction():
+        save_daily(scored, {911: 0.55, 912: 1.5})
+    assert predictions_of(scored)[911][0] == 0.30 and 912 not in predictions_of(scored)
+
+
+def test_vista_mostra_a_previsao_atual_e_a_da_marcacao(scored):
+    save_daily(scored, {911: 0.55})
+    row = scored.execute("SELECT round(probability::numeric, 2)::float, round(initial_probability::numeric, 2)::float, "
+                         "scored_by FROM appointment_overview WHERE appointment_id = 911").fetchone()
+    assert row == (0.55, 0.30, "spark")
+
+
+def test_so_o_service_role_chama_apply_daily_predictions(scored):
+    with pytest.raises(errors.InsufficientPrivilege), scored.transaction():
+        as_role(scored, "authenticated")
+        save_daily(scored, {911: 0.55})
+
+
+def test_job_grava_com_o_database_url(database_factory):
+    """spark/jobs/supabase_db.py, com uma ligação própria (como o job): grava e faz commit."""
+    from supabase_db import save_daily_predictions
+
+    uri = database_factory()
+    with psycopg.connect(uri, autocommit=True) as conn:
+        conn.execute("INSERT INTO patients (patient_id, gender, age, neighbourhood) VALUES (7, 'M', 40, 'CENTRO')")
+        conn.execute("INSERT INTO appointments (appointment_id, patient_id, scheduled_at, appointment_day) "
+                     "VALUES (921, 7, '2026-12-01', '2030-01-16')")
+    rows = [{"appointment_id": 921, "probability": 0.7, "predicted_no_show": True}]
+    assert save_daily_predictions(uri, rows, "LightGBM_20261214") == 1
+    assert save_daily_predictions(uri, [], "LightGBM_20261214") == 0
+    with psycopg.connect(uri) as conn:
+        assert conn.execute("SELECT scored_by FROM predictions WHERE appointment_id = 921").fetchone() == ("spark",)
+
+
+def test_schema_migra_as_previsoes_de_uma_versao_anterior(database_factory):
+    """A versão anterior não tinha initial_*, scored_by nem updated_at, e tinha UNIQUE (appointment_id, model_name)."""
+    uri = database_factory()
+    with psycopg.connect(uri, autocommit=True) as conn:
+        conn.execute("DROP VIEW appointment_overview")
+        conn.execute("DROP TABLE predictions")
+        conn.execute("""CREATE TABLE predictions (
+                            prediction_id BIGSERIAL PRIMARY KEY,
+                            appointment_id BIGINT NOT NULL REFERENCES appointments(appointment_id) ON DELETE CASCADE,
+                            model_name VARCHAR(50) NOT NULL, probability REAL NOT NULL,
+                            predicted_no_show BOOLEAN NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                            UNIQUE (appointment_id, model_name))""")
+        conn.execute("INSERT INTO patients (patient_id, gender, age, neighbourhood) VALUES (7, 'M', 40, 'CENTRO')")
+        conn.execute("INSERT INTO appointments (appointment_id, patient_id, scheduled_at, appointment_day) "
+                     "VALUES (931, 7, '2026-12-01', '2030-01-16')")
+        conn.execute("INSERT INTO predictions (appointment_id, model_name, probability, predicted_no_show) "
+                     "VALUES (931, 'LightGBM_20261027', 0.25, false)")
+        conn.execute((PROJECT_ROOT / "database" / "schema.sql").read_text(encoding="utf-8"))
+        assert predictions_of(conn)[931] == (0.25, False, "LightGBM_20261027", 0.25, "LightGBM_20261027", "app", False)
+        with pytest.raises(errors.UniqueViolation):
+            conn.execute("INSERT INTO predictions (appointment_id, model_name, probability, predicted_no_show, "
+                         "initial_probability, initial_model_name) VALUES (931, 'Outro', 0.5, false, 0.5, 'Outro')")
 
 
 # ---------------------------------------------------------------- audit_log só cresce

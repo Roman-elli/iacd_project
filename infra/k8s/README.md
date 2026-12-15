@@ -1,6 +1,6 @@
 # Kubernetes (minikube)
 
-Backend (2 réplicas), frontend, Kafka, gerador e job Spark no namespace `no-show-predictor`. O Supabase continua fora do cluster.
+Backend (2 réplicas), frontend, Kafka, gerador e jobs Spark no namespace `no-show-predictor`. O Supabase continua fora do cluster.
 
 | Ficheiro | O que cria |
 |---|---|
@@ -13,6 +13,7 @@ Backend (2 réplicas), frontend, Kafka, gerador e job Spark no namespace `no-sho
 | `kafka-topics.yaml` | Job que cria os tópicos `appointments` e `appointment-outcomes` (3 partições cada) |
 | `generator.yaml` | Deployment do gerador: 2 marcações/s dos hospitais 1..7 e os resultados, 10 s por dia de antecedência (ver [generator/](../../generator/)) |
 | `spark-event-metrics.yaml` | CronJob diário (3h UTC) do job Spark que lê o Kafka: previsões, métricas e drift em Parquet no volume `spark-data`; ServiceAccount e Role para o driver criar o pod do executor (ver [spark/](../../spark/)) |
+| `spark-daily-predictions.yaml` | CronJob diário (2h UTC) do job Spark do FR-01: lê o Supabase por JDBC, volta a pontuar as consultas futuras e grava-as; usa o `DATABASE_URL` do Secret e a ServiceAccount `spark` |
 | `kustomization.yaml` | Junta os anteriores: `kubectl apply -k infra/k8s` |
 
 O Secret `supabase` não está no git: cria-se a partir do `.env`.
@@ -30,14 +31,14 @@ minikube addons enable metrics-server
 
 # 2. Imagens: construídas no Docker e carregadas no minikube (que usa containerd e não as vê)
 docker compose -f infra/docker-compose.yml build backend frontend
-docker tag infra-backend:latest noshow-backend:0.6
-docker tag infra-frontend:latest noshow-frontend:0.5
+docker tag infra-backend:latest noshow-backend:0.7
+docker tag infra-frontend:latest noshow-frontend:0.6
 docker build -f generator/Dockerfile -t noshow-generator:0.1 .
-docker build -f spark/Dockerfile -t noshow-spark:0.1 .
-minikube image load noshow-backend:0.6
-minikube image load noshow-frontend:0.5
+docker build -f spark/Dockerfile -t noshow-spark:0.2 .
+minikube image load noshow-backend:0.7
+minikube image load noshow-frontend:0.6
 minikube image load noshow-generator:0.1
-minikube image load noshow-spark:0.1
+minikube image load noshow-spark:0.2
 
 # 3. Namespace, volume do modelo e Secret
 kubectl apply -f infra/k8s/namespace.yaml -f infra/k8s/models-pvc.yaml
@@ -72,8 +73,8 @@ Alternativa: `minikube tunnel` num terminal à parte e a app fica em http://127.
 
 ```bash
 docker compose -f infra/docker-compose.yml build backend      # ou frontend
-docker tag infra-backend:latest noshow-backend:0.7          # versão nova: subir também a tag em backend.yaml
-minikube image load noshow-backend:0.7
+docker tag infra-backend:latest noshow-backend:0.8          # versão nova: subir também a tag em backend.yaml
+minikube image load noshow-backend:0.8
 kubectl apply -k infra/k8s
 ```
 
@@ -114,9 +115,13 @@ kubectl exec -n no-show-predictor deploy/generator -- python generator.py --rate
 Os resultados ainda por sair quando o pod pára perdem-se, como consultas que ninguém registou. A distribuição pelas
 partições está em [Eventos no Kafka](../../README.md#eventos-no-kafka).
 
-Job Spark (métricas e drift):
+Jobs Spark (pontuações diárias e métricas):
 
 ```bash
+kubectl create job -n no-show-predictor --from=cronjob/spark-daily-predictions spark-daily-predictions-manual
+kubectl logs -n no-show-predictor job/spark-daily-predictions-manual -f   # consultas pontuadas e maiores mudanças
+kubectl delete job -n no-show-predictor spark-daily-predictions-manual
+
 kubectl create job -n no-show-predictor --from=cronjob/spark-event-metrics spark-event-metrics-manual   # correr já
 kubectl get pods -n no-show-predictor -w        # o executor (event-metrics-exec-1) aparece e desaparece
 kubectl logs -n no-show-predictor job/spark-event-metrics-manual   # tabelas das métricas e do drift no fim

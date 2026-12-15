@@ -1,0 +1,63 @@
+# Job Spark diário do FR-01: volta a pontuar as consultas futuras com o histórico, o risco do bairro e o modelo do
+# dia, e grava no Supabase. Ver spark/README.md. Usa a ServiceAccount spark de spark-event-metrics.yaml.
+# Corre às 2h, antes do job de métricas (3h). Correr já, sem esperar pelo horário:
+#   kubectl create job -n no-show-predictor --from=cronjob/spark-daily-predictions spark-daily-predictions-manual
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: spark-daily-predictions
+  namespace: no-show-predictor
+spec:
+  schedule: "0 2 * * *"          # todos os dias às 2h (UTC)
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        metadata:
+          labels: {app: spark-daily-predictions}
+        spec:
+          serviceAccountName: spark
+          restartPolicy: Never
+          containers:
+            - name: driver
+              image: noshow-spark:0.2   # construída localmente e carregada com "minikube image load"
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: POD_IP
+                  valueFrom: {fieldRef: {fieldPath: status.podIP}}
+                - name: POD_NAME
+                  valueFrom: {fieldRef: {fieldPath: metadata.name}}
+                - name: DATABASE_URL   # connection string do Postgres (Session pooler), do .env
+                  valueFrom: {secretKeyRef: {name: supabase, key: DATABASE_URL}}
+              command: ["/opt/spark/bin/spark-submit"]
+              args:
+                - --master=k8s://https://kubernetes.default.svc:443
+                - --deploy-mode=client
+                - --name=daily-predictions
+                - --driver-memory=512m
+                - --conf=spark.driver.host=$(POD_IP)
+                - --conf=spark.kubernetes.driver.pod.name=$(POD_NAME)
+                - --conf=spark.kubernetes.namespace=no-show-predictor
+                - --conf=spark.kubernetes.container.image=noshow-spark:0.2
+                - --conf=spark.kubernetes.container.image.pullPolicy=IfNotPresent
+                - --conf=spark.kubernetes.executor.podNamePrefix=daily-predictions
+                - --conf=spark.executor.instances=1
+                - --conf=spark.executor.cores=1
+                - --conf=spark.executor.memory=1g
+                # O executor lê as tabelas (JDBC, com as credenciais nas opções da leitura) e pontua com o modelo do volume;
+                # só o driver grava no Supabase
+                - --conf=spark.kubernetes.executor.volumes.persistentVolumeClaim.models.options.claimName=models
+                - --conf=spark.kubernetes.executor.volumes.persistentVolumeClaim.models.mount.path=/models
+                - --conf=spark.kubernetes.executor.volumes.persistentVolumeClaim.models.mount.readOnly=true
+                - local:///opt/app/daily_predictions.py
+              volumeMounts:
+                - {name: models, mountPath: /models, readOnly: true}
+              resources:
+                requests: {cpu: 250m, memory: 1Gi}
+                limits: {cpu: "1", memory: 1536Mi}
+          volumes:
+            - name: models
+              persistentVolumeClaim: {claimName: models}

@@ -1,7 +1,7 @@
 """Job Spark de métricas (spark/jobs/event_metrics.py), com um Spark local e eventos em memória em vez do Kafka.
 
 Precisa do PySpark e do Java: sem eles, faz skip. Para correr dentro da imagem do Spark (a partir da raiz):
-    docker run --rm --user 0 -v "$PWD:/repo" -w /repo --entrypoint sh noshow-spark:0.1 \\
+    docker run --rm --user 0 -v "$PWD:/repo" -w /repo --entrypoint sh noshow-spark:0.2 \\
         -c "pip install -q pytest && python -m pytest --noconftest -p no:cacheprovider tests/test_spark_job.py"
 Usa o modelo de mlops/results/models (faz skip se não estiver treinado).
 """
