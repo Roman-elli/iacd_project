@@ -8,9 +8,11 @@ consultas com resultado conhecido para medir o modelo.
 
 | Tópico | Quando | Conteúdo |
 |---|---|---|
-| `appointments` | `--rate` por segundo | `AppointmentScheduled` com `source="generator"`, `scheduled_at` = agora e `appointment_day` = hoje + a antecedência original da linha; sem previsão (`probability` vazio) |
+| `appointments` | `--rate` por segundo | `AppointmentScheduled` com `source="generator"`, `scheduled_at` = o instante mais recente (nos últimos 7 dias) com o dia da semana e a hora da marcação original, e `appointment_day` = esse dia + a antecedência original da linha; sem previsão (`probability` vazio) |
 | `appointment-outcomes` | antecedência × `--seconds-per-day` depois da marcação | `AppointmentOutcome` com a falta real da linha |
 
+- A hora e os dias da semana da marcação e da consulta seguem os do dataset. Com tudo marcado "agora", o PSI dessas
+  3 variáveis acusava drift em todas as corridas do job de métricas (#39).
 - Os eventos são os de [shared/noshow_shared/events.py](../shared/noshow_shared/events.py), os mesmos do backend. A chave
   das mensagens é o número do hospital.
 - As linhas saem por ordem aleatória e cada volta ao dataset usa cada linha uma vez. Acabado o CSV, recomeça.
@@ -45,6 +47,6 @@ python generator/src/generator.py --bootstrap-servers localhost:9092 --rate 5
 python generator/src/generator.py --bootstrap-servers localhost:9092 --rate 0 --limit 5000 --seconds-per-day 0   # carga rápida
 ```
 
-A imagem é construída a partir da raiz (precisa do `shared/` e do CSV): `docker build -f generator/Dockerfile -t noshow-generator:0.1 .`
+A imagem é construída a partir da raiz (precisa do `shared/` e do CSV): `docker build -f generator/Dockerfile -t noshow-generator:0.2 .`
 
 Testes: [tests/generator/test_generator.py](../tests/generator/test_generator.py).

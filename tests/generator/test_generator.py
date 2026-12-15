@@ -1,6 +1,6 @@
 """Gerador (generator/src/generator.py): reproduz o dataset no Kafka como consultas de outros hospitais."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 
@@ -91,7 +91,7 @@ def test_marcacao_e_do_gerador_e_de_outro_hospital(rows):
     assert 1 <= event.hospital_id <= 3
     assert key == str(event.hospital_id)
     assert event.probability is None and event.model_name is None
-    assert event.scheduled_at == NOW
+    assert NOW - timedelta(days=7) < event.scheduled_at <= NOW
     assert AppointmentScheduled.model_validate_json(event.model_dump_json()) == event
 
 
@@ -103,11 +103,40 @@ def test_dia_da_consulta_mantem_a_antecedencia_do_dataset(tmp_path):
     df.to_csv(tmp_path / "a.csv", index=False)
     replayer = make_replayer(gen.load_dataset(tmp_path / "a.csv"), Recorder())
     events = [replayer.schedule_next(float(i)) for i in range(3)]
+    # Marcação original sexta às 18:38 -> a sexta mais recente antes de NOW (segunda, 14/12) à mesma hora
+    assert {e.scheduled_at for e in events} == {datetime(2026, 12, 11, 18, 38, 8, tzinfo=UTC)}
+    # Antecedência de 0, 4 e 30 dias: o dia da semana da consulta também é o original (sexta, terça e domingo)
     assert {e.patient_id: e.appointment_day for e in events} == {
-        1_000_000: date(2026, 12, 14),
-        2_000_000: date(2026, 12, 18),
-        3_000_000: date(2027, 1, 13),
+        1_000_000: date(2026, 12, 11),
+        2_000_000: date(2026, 12, 15),
+        3_000_000: date(2027, 1, 10),
     }
+
+
+@pytest.mark.parametrize(
+    ("weekday", "hour", "expected"),
+    [
+        (0, time(9, 0), datetime(2026, 12, 14, 9, 0, tzinfo=UTC)),  # hoje, mais cedo: hoje
+        (0, time(11, 0), datetime(2026, 12, 7, 11, 0, tzinfo=UTC)),  # hoje, mais tarde: há uma semana
+        (6, time(8, 0), datetime(2026, 12, 13, 8, 0, tzinfo=UTC)),  # domingo: ontem
+        (1, time(8, 0), datetime(2026, 12, 8, 8, 0, tzinfo=UTC)),  # terça: há 6 dias
+    ],
+)
+def test_marcacao_no_ultimo_dia_com_o_mesmo_dia_da_semana_e_hora(weekday, hour, expected):
+    assert gen.scheduled_at_for(NOW, weekday, hour) == expected
+
+
+def test_hora_e_dias_da_semana_seguem_o_dataset(tmp_path):
+    """Sem isto o PSI da hora e dos dias da semana acusava drift em todas as corridas (issue #39)."""
+    df = make_raw_appointments(n_rows=200)
+    df.to_csv(tmp_path / "a.csv", index=False)
+    rows = gen.load_dataset(tmp_path / "a.csv")
+    replayer = make_replayer(rows, Recorder())
+    events = [replayer.schedule_next(float(i)) for i in range(len(rows))]
+
+    original = [(r.scheduled_weekday, r.scheduled_time.hour, (r.scheduled_weekday + r.lead_days) % 7) for r in rows]
+    generated = [(e.scheduled_at.weekday(), e.scheduled_at.hour, e.appointment_day.weekday()) for e in events]
+    assert sorted(generated) == sorted(original)
 
 
 def test_usa_varios_hospitais(rows):
@@ -169,7 +198,7 @@ def test_resultado_sai_quando_a_consulta_acontece(rows):
     recorder = Recorder()
     replayer = make_replayer(rows, recorder, seconds_per_day=10)
     event = replayer.schedule_next(0.0)
-    lead = (event.appointment_day - NOW.date()).days
+    lead = (event.appointment_day - event.scheduled_at.date()).days
     due = lead * 10
 
     if due > 0:
@@ -203,7 +232,7 @@ def test_resultados_saem_por_ordem_do_dia_da_consulta(rows):
     # marcação i publicada no instante i: o resultado sai em i + antecedência × 10
     due = {replayer.schedule_next(float(i)).appointment_id: i for i in range(30)}
     for _, e in recorder.of(TOPIC_APPOINTMENTS):
-        due[e.appointment_id] += (e.appointment_day - NOW.date()).days * 10
+        due[e.appointment_id] += (e.appointment_day - e.scheduled_at.date()).days * 10
     replayer.publish_due(10_000.0)
     order = [due[o.appointment_id] for _, o in recorder.of(TOPIC_OUTCOMES)]
     assert len(order) == 30
@@ -227,7 +256,7 @@ def test_run_com_limite_espera_pelos_resultados(rows):
     replayer = make_replayer(rows, recorder, seconds_per_day=10)
     gen.run(replayer, rate=0, limit=20, clock=clock, sleep=clock.sleep)
     assert len(recorder.of(TOPIC_OUTCOMES)) == 20
-    longest = max((e.appointment_day - NOW.date()).days for _, e in recorder.of(TOPIC_APPOINTMENTS))
+    longest = max((e.appointment_day - e.scheduled_at.date()).days for _, e in recorder.of(TOPIC_APPOINTMENTS))
     assert clock.slept == pytest.approx(longest * 10)
 
 
