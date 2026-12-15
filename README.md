@@ -355,10 +355,6 @@ docker compose -f infra/docker-compose.yml --profile train down                 
 uv run pytest
 ```
 
-O GitHub Actions ([.github/workflows/testes.yml](.github/workflows/testes.yml)) corre esta suite em cada pull request
-e em cada push para o `main`, e verifica que os manifestos do Kubernetes se montam (`kubectl kustomize infra/k8s`).
-Lá, os testes dos jobs Spark fazem skip (ver [spark/README.md](spark/README.md#testes)).
-
 Os testes não usam o Supabase real (é substituído por um fake em memória) nem leem o `.env`. Os testes do
 [schema.sql](database/schema.sql) correm num Postgres local criado pelo `pgserver`. Os testes de contrato garantem que:
 
@@ -369,6 +365,29 @@ Os testes não usam o Supabase real (é substituído por um fake em memória) ne
 - o risco do bairro calculado na BD é igual ao do treino para os mesmos dados;
 - o job Spark diário dá a uma consulta a mesma pontuação que o backend daria nesse dia (corre dentro da imagem do
   Spark, ver [spark/README.md](spark/README.md#testes)).
+
+### CI e qualidade do código
+
+O GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) corre em cada pull request e em cada push para
+o `main`:
+
+| Job | O que verifica |
+|---|---|
+| `lint` | `ruff check` (erros, ordem dos imports, sintaxe antiga, bugs prováveis) e `black --check` (formatação) |
+| `testes` | `pytest` com cobertura; a tabela por ficheiro fica no resumo da execução |
+| `kubernetes` | Os manifestos de `infra/k8s` montam-se com o kustomize e são válidos (`kubeconform`) |
+| `docker` | As 6 imagens constroem (backend, frontend, mlops, mlflow, gerador e Spark), sem publicar |
+
+No CI, os testes dos jobs Spark fazem skip (ver [spark/README.md](spark/README.md#testes)). A configuração do ruff e do
+black (linhas de 120) está no [pyproject.toml](pyproject.toml). Antes de um commit:
+
+```bash
+uv pip install ruff==0.17.7 black==26.12.0     # as versões do CI
+uv run ruff check --fix . && uv run black .
+```
+
+O commit que formatou todo o código está no [.git-blame-ignore-revs](.git-blame-ignore-revs). O GitHub salta-o no
+*blame*; localmente: `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 
 ## API
 
