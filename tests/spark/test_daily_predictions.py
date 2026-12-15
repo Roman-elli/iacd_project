@@ -2,7 +2,7 @@
 Supabase. A pontuação tem de ser a mesma que o backend daria com o que se sabe hoje (MLEngine + build_features).
 
 Precisa do PySpark e do Java: sem eles, faz skip. Para correr dentro da imagem do Spark (a partir da raiz):
-    docker run --rm --user 0 -v "$PWD:/repo" -w /repo --entrypoint sh noshow-spark:0.2 \\
+    docker run --rm --user 0 -v "$PWD:/repo" -w /repo --entrypoint sh noshow-spark:0.3 \\
         -c "pip install -q pytest && python -m pytest --noconftest -p no:cacheprovider tests/spark/test_daily_predictions.py"
 Usa o modelo de mlops/results/models (faz skip se não estiver treinado).
 """
@@ -170,10 +170,11 @@ def test_compara_com_a_previsao_gravada(spark):
         assert row.predicted_no_show == (row.probability >= model.threshold)
 
 
-def test_sem_resultados_na_bd_usa_o_risco_do_treino(spark):
+def test_sem_resultados_na_bd_usa_a_taxa_global_do_treino(spark):
+    """Como o treino e o backend antes do primeiro resultado: DEFAULT_RISK em todos os bairros (#36)."""
     model = mon.load_model(MODELS_DIR)
     pending = [(i, p, day, None) for i, p, day, _ in APPOINTMENTS]
     rows = run(spark, appointments=pending)
-    expected = model.neighbourhood_risk.get("JARDIM DA PENHA", model.neighbourhood_risk["DEFAULT_RISK"])
-    assert rows[10].neighbourhood_risk == pytest.approx(expected)
+    for row in rows.values():
+        assert row.neighbourhood_risk == pytest.approx(model.neighbourhood_risk["DEFAULT_RISK"])
     assert rows[10].past_appointments == 0

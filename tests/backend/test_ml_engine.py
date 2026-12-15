@@ -34,12 +34,13 @@ def test_nome_do_modelo_vem_dos_metadados(trained_artifacts):
     assert engine.model_name.startswith("LightGBM_")
 
 
-def test_risco_do_bairro_normaliza_o_nome_e_usa_default(trained_artifacts):
+def test_risco_do_bairro_sem_estatisticas_e_a_taxa_global_do_treino(trained_artifacts):
+    """BD sem resultados: o mesmo valor para todos os bairros, como o treino antes do primeiro resultado (#36)."""
     engine = MLEngine(models_dir=str(trained_artifacts[0]))
-    centro = engine.neighbourhood_risk["CENTRO"]
-    assert engine.get_neighbourhood_risk("centro") == centro
-    assert engine.get_neighbourhood_risk(" Centro ") == centro
-    assert engine.get_neighbourhood_risk("BAIRRO NOVO") == engine.neighbourhood_risk["DEFAULT_RISK"]
+    default = engine.neighbourhood_risk["DEFAULT_RISK"]
+    for bairro in ("CENTRO", " centro ", "BAIRRO NOVO"):
+        assert engine.get_neighbourhood_risk(bairro) == default
+        assert engine.get_neighbourhood_risk(bairro, []) == default
 
 
 def test_risco_do_bairro_a_partir_das_estatisticas_da_bd(trained_artifacts):
@@ -53,8 +54,8 @@ def test_risco_do_bairro_a_partir_das_estatisticas_da_bd(trained_artifacts):
     assert engine.get_neighbourhood_risk(" centro ", stats) == pytest.approx((15 + m * global_rate) / (30 + m))
     # Bairro sem consultas registadas: fica na taxa global
     assert engine.get_neighbourhood_risk("BAIRRO NOVO", stats) == pytest.approx(global_rate)
-    # Sem estatísticas (BD sem resultados registados): usa o JSON do treino
-    assert engine.get_neighbourhood_risk("CENTRO", []) == engine.neighbourhood_risk["CENTRO"]
+    # O nome normaliza-se como na vista (maiúsculas, sem espaços nas pontas)
+    assert engine.get_neighbourhood_risk("Centro", stats) == engine.get_neighbourhood_risk("CENTRO", stats)
 
 
 def test_risco_do_bairro_da_bd_igual_ao_do_treino_para_os_mesmos_dados(mlops, raw_df, trained_artifacts):
