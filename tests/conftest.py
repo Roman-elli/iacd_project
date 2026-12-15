@@ -4,6 +4,7 @@
 - Substitui o pacote `supabase` por um stub em memória: nenhum teste fala com a BD real.
 - Desativa o load_dotenv para que o .env real (com chaves) nunca seja carregado.
 """
+
 import sys
 import types
 from pathlib import Path

@@ -1,5 +1,5 @@
-import streamlit as st
 import pandas as pd
+import streamlit as st
 
 from api_client import BackendError
 
@@ -44,11 +44,25 @@ if not rows:
     st.info("Não há previsões para estes filtros.")
     st.stop()
 
-st.caption("A pontuação das consultas futuras é atualizada todos os dias com o histórico do paciente, as faltas do "
-           "bairro e o modelo atual; \"Na marcação\" é a pontuação do dia em que a consulta foi marcada.")
-df = pd.DataFrame(rows).reindex(columns=[
-    "appointment_day", "patient_id", "gender", "age", "neighbourhood", "sms_received", "probability",
-    "initial_probability", "updated_at", "model_name", "no_show"])
+st.caption(
+    "A pontuação das consultas futuras é atualizada todos os dias com o histórico do paciente, as faltas do "
+    'bairro e o modelo atual; "Na marcação" é a pontuação do dia em que a consulta foi marcada.'
+)
+df = pd.DataFrame(rows).reindex(
+    columns=[
+        "appointment_day",
+        "patient_id",
+        "gender",
+        "age",
+        "neighbourhood",
+        "sms_received",
+        "probability",
+        "initial_probability",
+        "updated_at",
+        "model_name",
+        "no_show",
+    ]
+)
 df["updated_at"] = pd.to_datetime(df["updated_at"], utc=True)
 st.dataframe(
     df,

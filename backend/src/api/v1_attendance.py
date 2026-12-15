@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from flask import Blueprint, current_app, g, jsonify, request
 from pydantic import ValidationError
@@ -10,7 +10,7 @@ from core.observability import log_fields
 from domain.schemas import MAX_ROWS, AttendanceRequest, PendingAttendanceQuery
 from noshow_shared.events import TOPIC_OUTCOMES, AppointmentOutcome
 
-attendance_bp = Blueprint('attendance', __name__)
+attendance_bp = Blueprint("attendance", __name__)
 
 PENDING_COLUMNS = "appointment_id, patient_id, gender, age, neighbourhood, probability"
 
@@ -20,12 +20,13 @@ def publish_outcomes(saved: list[dict], recorded_at: datetime) -> None:
     hospital_id = current_app.config["HOSPITAL_ID"]
     publisher = current_app.extensions["events"]
     for row in saved:
-        event = AppointmentOutcome(appointment_id=row["appointment_id"], no_show=row["no_show"],
-                                   recorded_at=recorded_at)
+        event = AppointmentOutcome(
+            appointment_id=row["appointment_id"], no_show=row["no_show"], recorded_at=recorded_at
+        )
         publisher.publish(TOPIC_OUTCOMES, str(hospital_id), event)
 
 
-@attendance_bp.route('/attendance/pending', methods=['GET'])
+@attendance_bp.route("/attendance/pending", methods=["GET"])
 @require_auth
 @require_role(*FRONT_DESK)
 def pending_attendance():
@@ -60,7 +61,7 @@ def pending_attendance():
     return jsonify({"rows": unique})
 
 
-@attendance_bp.route('/attendance', methods=['POST'])
+@attendance_bp.route("/attendance", methods=["POST"])
 @require_auth
 @require_role(*FRONT_DESK)
 def register_attendance():
@@ -78,14 +79,21 @@ def register_attendance():
         return jsonify({"error": "Dados inválidos", "details": e.errors(include_url=False, include_context=False)}), 400
 
     db = current_app.extensions["supabase"]
-    recorded_at = datetime.now(timezone.utc)
+    recorded_at = datetime.now(UTC)
     try:
-        saved = db.rpc("record_attendance", {
-            "p_outcomes": [o.model_dump() for o in req.outcomes],
-            "p_today": recorded_at.date().isoformat(),
-            "p_user_id": g.user_id,
-            "p_request_id": g.get("request_id"),
-        }).execute().data
+        saved = (
+            db.rpc(
+                "record_attendance",
+                {
+                    "p_outcomes": [o.model_dump() for o in req.outcomes],
+                    "p_today": recorded_at.date().isoformat(),
+                    "p_user_id": g.user_id,
+                    "p_request_id": g.get("request_id"),
+                },
+            )
+            .execute()
+            .data
+        )
     except Exception:
         # Uma só transação: se falhar, não ficou nada gravado nem publicado
         current_app.logger.exception("Erro ao registar presenças")

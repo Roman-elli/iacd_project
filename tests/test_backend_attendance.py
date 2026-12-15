@@ -1,4 +1,5 @@
 """Testes da rota POST /api/v1/attendance (registar presenças e faltas) com um Supabase em memória."""
+
 from datetime import date, timedelta
 
 import pytest
@@ -14,12 +15,16 @@ FUTURE = (TODAY + timedelta(days=30)).isoformat()
 
 @pytest.fixture
 def db():
-    fake = FakeSupabase({"appointments": [
-        {"appointment_id": 10, "patient_id": 7, "appointment_day": PAST, "no_show": None},
-        {"appointment_id": 11, "patient_id": 8, "appointment_day": PAST, "no_show": None},
-        {"appointment_id": 12, "patient_id": 9, "appointment_day": TODAY.isoformat(), "no_show": None},
-        {"appointment_id": 13, "patient_id": 9, "appointment_day": FUTURE, "no_show": None},
-    ]})
+    fake = FakeSupabase(
+        {
+            "appointments": [
+                {"appointment_id": 10, "patient_id": 7, "appointment_day": PAST, "no_show": None},
+                {"appointment_id": 11, "patient_id": 8, "appointment_day": PAST, "no_show": None},
+                {"appointment_id": 12, "patient_id": 9, "appointment_day": TODAY.isoformat(), "no_show": None},
+                {"appointment_id": 13, "patient_id": 9, "appointment_day": FUTURE, "no_show": None},
+            ]
+        }
+    )
     fake.add_staff(TOKEN, USER_ID)
     return fake
 
@@ -84,8 +89,13 @@ def test_falha_da_bd_nao_grava_nem_publica_nada(client, db, events):
 def test_regista_as_presencas_no_audit_log(client, db):
     post(client, {10: True, 11: False, 13: True}, request_id="presencas-1")
     [row] = db.audit()
-    assert (row["user_id"], row["action"], row["appointment_ids"], row["patient_ids"], row["request_id"]) == \
-        (USER_ID, "register_attendance", [10, 11], [7, 8], "presencas-1")
+    assert (row["user_id"], row["action"], row["appointment_ids"], row["patient_ids"], row["request_id"]) == (
+        USER_ID,
+        "register_attendance",
+        [10, 11],
+        [7, 8],
+        "presencas-1",
+    )
     assert row["details"] == {"no_shows": 1, "requested": 3}
 
 
@@ -95,14 +105,17 @@ def test_sem_sessao_valida_e_recusado(client, db, events, token):
     assert no_shows(db)[10] is None and events.published == []
 
 
-@pytest.mark.parametrize("payload", [
-    {"outcomes": []},
-    {"outcomes": [{"appointment_id": 10, "no_show": True}, {"appointment_id": 10, "no_show": False}]},
-    {"outcomes": [{"appointment_id": 0, "no_show": True}]},
-    {"outcomes": [{"appointment_id": 10}]},
-    {"outcomes": [{"appointment_id": i, "no_show": False} for i in range(1, 502)]},
-    {},
-])
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"outcomes": []},
+        {"outcomes": [{"appointment_id": 10, "no_show": True}, {"appointment_id": 10, "no_show": False}]},
+        {"outcomes": [{"appointment_id": 0, "no_show": True}]},
+        {"outcomes": [{"appointment_id": 10}]},
+        {"outcomes": [{"appointment_id": i, "no_show": False} for i in range(1, 502)]},
+        {},
+    ],
+)
 def test_pedidos_invalidos_dao_400(client, events, payload):
     r = client.post("/api/v1/attendance", json=payload, headers={"Authorization": f"Bearer {TOKEN}"})
     assert r.status_code == 400

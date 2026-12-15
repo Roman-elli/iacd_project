@@ -1,5 +1,6 @@
 """Gerador (generator/src/generator.py): reproduz o dataset no Kafka como consultas de outros hospitais."""
-from datetime import date, datetime, timedelta, timezone
+
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -7,7 +8,7 @@ import generator as gen
 from helpers import PROJECT_ROOT, make_raw_appointments
 from noshow_shared.events import TOPIC_APPOINTMENTS, TOPIC_OUTCOMES, AppointmentOutcome, AppointmentScheduled
 
-NOW = datetime(2026, 12, 14, 10, 30, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 14, 10, 30, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -48,11 +49,12 @@ class FakeClock:
 
 # --- dataset ---
 
+
 def test_tira_as_linhas_que_os_eventos_nao_aceitam(tmp_path):
     df = make_raw_appointments(n_rows=10)
-    df.loc[0, "PatientId"] = 1234.5                        # id não inteiro
+    df.loc[0, "PatientId"] = 1234.5  # id não inteiro
     df.loc[1, "Age"] = -1
-    df.loc[2, "AppointmentDay"] = "2016-03-01T00:00:00Z"   # consulta antes da marcação
+    df.loc[2, "AppointmentDay"] = "2016-03-01T00:00:00Z"  # consulta antes da marcação
     df.loc[2, "ScheduledDay"] = "2016-03-05T08:00:00Z"
     df.to_csv(tmp_path / "a.csv", index=False)
     assert len(gen.load_dataset(tmp_path / "a.csv")) == 7
@@ -79,6 +81,7 @@ def test_todas_as_linhas_do_dataset_real_dao_eventos_validos():
 
 # --- marcações ---
 
+
 def test_marcacao_e_do_gerador_e_de_outro_hospital(rows):
     recorder = Recorder()
     event = make_replayer(rows, recorder).schedule_next(0.0)
@@ -101,7 +104,10 @@ def test_dia_da_consulta_mantem_a_antecedencia_do_dataset(tmp_path):
     replayer = make_replayer(gen.load_dataset(tmp_path / "a.csv"), Recorder())
     events = [replayer.schedule_next(float(i)) for i in range(3)]
     assert {e.patient_id: e.appointment_day for e in events} == {
-        1_000_000: date(2026, 12, 14), 2_000_000: date(2026, 12, 18), 3_000_000: date(2027, 1, 13)}
+        1_000_000: date(2026, 12, 14),
+        2_000_000: date(2026, 12, 18),
+        3_000_000: date(2027, 1, 13),
+    }
 
 
 def test_usa_varios_hospitais(rows):
@@ -127,7 +133,7 @@ def test_cada_volta_ao_dataset_usa_cada_linha_uma_vez(tmp_path):
 def test_ids_nao_chocam_com_a_bd_nem_entre_arranques(rows):
     first, second = Recorder(), Recorder()
     a = make_replayer(rows, first, start_ms=1_800_000_000_000)
-    b = make_replayer(rows, second, start_ms=1_800_000_000_001)   # reinício 1 ms depois
+    b = make_replayer(rows, second, start_ms=1_800_000_000_001)  # reinício 1 ms depois
     for i in range(500):
         a.schedule_next(float(i))
     b.schedule_next(0.0)
@@ -135,7 +141,9 @@ def test_ids_nao_chocam_com_a_bd_nem_entre_arranques(rows):
     assert len(set(ids)) == len(ids)
     assert min(ids) >= gen.ID_OFFSET
     assert max(ids) <= 2**63 - 1
-    assert all(i // gen.ID_OFFSET == e.hospital_id for i, (_, e) in zip(ids, first.of(TOPIC_APPOINTMENTS), strict=False))
+    assert all(
+        i // gen.ID_OFFSET == e.hospital_id for i, (_, e) in zip(ids, first.of(TOPIC_APPOINTMENTS), strict=False)
+    )
 
 
 def test_mesma_semente_mesma_sequencia(rows):
@@ -144,8 +152,9 @@ def test_mesma_semente_mesma_sequencia(rows):
         replayer = make_replayer(rows, recorder, seed=42)
         for i in range(10):
             replayer.schedule_next(float(i))
-    assert ([(e.patient_id, e.hospital_id) for _, e in first.of(TOPIC_APPOINTMENTS)]
-            == [(e.patient_id, e.hospital_id) for _, e in second.of(TOPIC_APPOINTMENTS)])
+    assert [(e.patient_id, e.hospital_id) for _, e in first.of(TOPIC_APPOINTMENTS)] == [
+        (e.patient_id, e.hospital_id) for _, e in second.of(TOPIC_APPOINTMENTS)
+    ]
 
 
 def test_dataset_vazio_e_recusado():
@@ -154,6 +163,7 @@ def test_dataset_vazio_e_recusado():
 
 
 # --- resultados ---
+
 
 def test_resultado_sai_quando_a_consulta_acontece(rows):
     recorder = Recorder()
@@ -202,13 +212,14 @@ def test_resultados_saem_por_ordem_do_dia_da_consulta(rows):
 
 # --- ciclo principal ---
 
+
 def test_run_respeita_o_ritmo_e_o_limite(rows):
     clock, recorder = FakeClock(), Recorder()
     replayer = make_replayer(rows, recorder, seconds_per_day=0)
     gen.run(replayer, rate=2, limit=4, clock=clock, sleep=clock.sleep)
     assert len(recorder.of(TOPIC_APPOINTMENTS)) == 4
     assert len(recorder.of(TOPIC_OUTCOMES)) == 4
-    assert clock.slept == pytest.approx(1.5)   # 4 marcações a 2/s: em 0, 0,5, 1 e 1,5 s
+    assert clock.slept == pytest.approx(1.5)  # 4 marcações a 2/s: em 0, 0,5, 1 e 1,5 s
 
 
 def test_run_com_limite_espera_pelos_resultados(rows):
@@ -240,15 +251,16 @@ def test_run_atrasado_retoma_o_ritmo_sem_rajada(rows):
         if topic == TOPIC_APPOINTMENTS:
             times.append(clock.t)
             if len(times) == 1:
-                clock.t += 5            # a primeira marcação demora 5 s a sair (Kafka lento)
+                clock.t += 5  # a primeira marcação demora 5 s a sair (Kafka lento)
 
     replayer._publish = publish
     gen.run(replayer, rate=10, limit=20, clock=clock, sleep=clock.sleep)
     gaps = [b - a for a, b in zip(times[1:], times[2:], strict=False)]
-    assert gaps == pytest.approx([0.1] * 18)    # depois do atraso, continua a 10/s em vez de despejar 50 de seguida
+    assert gaps == pytest.approx([0.1] * 18)  # depois do atraso, continua a 10/s em vez de despejar 50 de seguida
 
 
 # --- Kafka ---
+
 
 class FakeMessage:
     def topic(self):
@@ -289,8 +301,8 @@ def test_sink_espera_quando_a_fila_esta_cheia(rows):
     producer = FakeProducer(full_times=2)
     sink = gen.KafkaSink(producer)
     make_replayer(rows, sink.publish).schedule_next(0.0)
-    assert len(producer.messages) == 1          # nada perdido
-    assert producer.polls[:2] == [1, 1]         # esvaziou a fila duas vezes antes de conseguir
+    assert len(producer.messages) == 1  # nada perdido
+    assert producer.polls[:2] == [1, 1]  # esvaziou a fila duas vezes antes de conseguir
 
 
 def test_sink_conta_os_eventos_perdidos(rows, caplog):
@@ -305,6 +317,7 @@ def test_sink_conta_os_eventos_perdidos(rows, caplog):
 
 # --- opções ---
 
+
 def test_opcoes_vem_das_variaveis_de_ambiente(monkeypatch):
     monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
     monkeypatch.setenv("GENERATOR_HOSPITALS", "5")
@@ -315,12 +328,15 @@ def test_opcoes_vem_das_variaveis_de_ambiente(monkeypatch):
     assert args.seconds_per_day == 10 and args.seed is None
 
 
-@pytest.mark.parametrize("argv", [
-    [],                                                         # sem Kafka
-    ["--bootstrap-servers", "k:9092", "--hospitals", "0"],
-    ["--bootstrap-servers", "k:9092", "--rate", "-1"],
-    ["--bootstrap-servers", "k:9092", "--limit", "0"],
-])
+@pytest.mark.parametrize(
+    "argv",
+    [
+        [],  # sem Kafka
+        ["--bootstrap-servers", "k:9092", "--hospitals", "0"],
+        ["--bootstrap-servers", "k:9092", "--rate", "-1"],
+        ["--bootstrap-servers", "k:9092", "--limit", "0"],
+    ],
+)
 def test_opcoes_invalidas(argv, monkeypatch):
     monkeypatch.delenv("KAFKA_BOOTSTRAP_SERVERS", raising=False)
     with pytest.raises(SystemExit):

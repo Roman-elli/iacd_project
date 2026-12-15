@@ -45,8 +45,10 @@ def test_risco_do_bairro_normaliza_o_nome_e_usa_default(trained_artifacts):
 def test_risco_do_bairro_a_partir_das_estatisticas_da_bd(trained_artifacts):
     engine = MLEngine(models_dir=str(trained_artifacts[0]))
     m = engine.meta["neighbourhood_smoothing"]
-    stats = [{"neighbourhood": "CENTRO", "appointments": 30, "no_shows": 15},
-             {"neighbourhood": "ILHA", "appointments": 10, "no_shows": 1}]
+    stats = [
+        {"neighbourhood": "CENTRO", "appointments": 30, "no_shows": 15},
+        {"neighbourhood": "ILHA", "appointments": 10, "no_shows": 1},
+    ]
     global_rate = 16 / 40
     assert engine.get_neighbourhood_risk(" centro ", stats) == pytest.approx((15 + m * global_rate) / (30 + m))
     # Bairro sem consultas registadas: fica na taxa global
@@ -60,8 +62,10 @@ def test_risco_do_bairro_da_bd_igual_ao_do_treino_para_os_mesmos_dados(mlops, ra
     engine = MLEngine(models_dir=str(trained_artifacts[0]))
     df = mlops.pipeline.transform_data(raw_df)
     grouped = df.groupby(df["Neighbourhood"].str.strip().str.upper())["No-show"]
-    stats = [{"neighbourhood": n, "appointments": int(c), "no_shows": int(s)}
-             for n, c, s in zip(grouped.size().index, grouped.size(), grouped.sum(), strict=True)]
+    stats = [
+        {"neighbourhood": n, "appointments": int(c), "no_shows": int(s)}
+        for n, c, s in zip(grouped.size().index, grouped.size(), grouped.sum(), strict=True)
+    ]
     trained = mlops.train.build_neighbourhood_risk(df)
     for neighbourhood in grouped.size().index:
         assert engine.get_neighbourhood_risk(neighbourhood, stats) == pytest.approx(trained[neighbourhood])
@@ -82,9 +86,13 @@ def test_risco_do_bairro_no_treino_igual_ao_que_a_api_calcularia(mlops, raw_df, 
         if past.empty:
             continue  # BD sem resultados: a API usaria o neighbourhood_risk.json
         grouped = past.groupby(past["Neighbourhood"].str.strip().str.upper())["No-show"]
-        stats = [{"neighbourhood": n, "appointments": int(c), "no_shows": int(s)}
-                 for n, c, s in zip(grouped.size().index, grouped.size(), grouped.sum(), strict=True)]
-        assert X.loc[idx, "Neighbourhood_Risk"] == pytest.approx(engine.get_neighbourhood_risk(row["Neighbourhood"], stats))
+        stats = [
+            {"neighbourhood": n, "appointments": int(c), "no_shows": int(s)}
+            for n, c, s in zip(grouped.size().index, grouped.size(), grouped.sum(), strict=True)
+        ]
+        assert X.loc[idx, "Neighbourhood_Risk"] == pytest.approx(
+            engine.get_neighbourhood_risk(row["Neighbourhood"], stats)
+        )
         checked += 1
     assert checked > 20
 

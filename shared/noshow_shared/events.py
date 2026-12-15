@@ -1,4 +1,5 @@
 """Eventos trocados pelo Kafka. Publicados pelo backend (source="app") e pelo gerador (source="generator")."""
+
 from datetime import date
 from typing import Literal
 from uuid import UUID, uuid4

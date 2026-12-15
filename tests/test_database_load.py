@@ -9,30 +9,48 @@ PROCESSED_CSV = PROJECT_ROOT / "mlops" / "data" / "processed_appointments.csv"
 
 def processed_rows(*rows):
     """Linhas no formato do processed_appointments.csv: (patient, appointment_day, age, no_show)."""
-    return pd.DataFrame([{
-        "PatientId": patient, "Gender": "F", "ScheduledDay": f"{day} 08:00:00+00:00",
-        "AppointmentDay": f"{day} 00:00:00+00:00", "Age": age, "Neighbourhood": "CENTRO",
-        "Scholarship": 0, "Hipertension": 1, "Diabetes": 0, "Alcoholism": 0, "Handcap": 0,
-        "SMS_received": 1, "No-show": no_show,
-    } for patient, day, age, no_show in rows])
+    return pd.DataFrame(
+        [
+            {
+                "PatientId": patient,
+                "Gender": "F",
+                "ScheduledDay": f"{day} 08:00:00+00:00",
+                "AppointmentDay": f"{day} 00:00:00+00:00",
+                "Age": age,
+                "Neighbourhood": "CENTRO",
+                "Scholarship": 0,
+                "Hipertension": 1,
+                "Diabetes": 0,
+                "Alcoholism": 0,
+                "Handcap": 0,
+                "SMS_received": 1,
+                "No-show": no_show,
+            }
+            for patient, day, age, no_show in rows
+        ]
+    )
 
 
 def test_clean_remove_ids_nao_inteiros_e_idades_negativas():
-    df = load_data.clean(processed_rows(
-        (1.0, "2016-04-29", 30, False),
-        (1.5, "2016-04-29", 30, False),
-        (2.0, "2016-04-29", -1, False),
-    ))
+    df = load_data.clean(
+        processed_rows(
+            (1.0, "2016-04-29", 30, False),
+            (1.5, "2016-04-29", 30, False),
+            (2.0, "2016-04-29", -1, False),
+        )
+    )
     assert df["PatientId"].tolist() == [1]
     assert df["PatientId"].dtype == "int64"
 
 
 def test_build_patients_um_por_paciente_com_a_idade_mais_recente():
-    df = load_data.clean(processed_rows(
-        (1.0, "2016-05-10", 31, False),
-        (1.0, "2016-04-01", 30, False),
-        (2.0, "2016-04-01", 50, True),
-    ))
+    df = load_data.clean(
+        processed_rows(
+            (1.0, "2016-05-10", 31, False),
+            (1.0, "2016-04-01", 30, False),
+            (2.0, "2016-04-01", 50, True),
+        )
+    )
     patients = load_data.build_patients(df).set_index("patient_id")
     assert list(patients.columns) == load_data.PATIENT_COLUMNS[1:]
     assert patients.loc[1, "age"] == 31

@@ -1,19 +1,19 @@
 """Testes das páginas Streamlit com streamlit.testing (corre os scripts sem browser)."""
+
 from datetime import date, timedelta
 from types import SimpleNamespace
 
 import pytest
 
 pytest.importorskip("streamlit")
-from streamlit.testing.v1 import AppTest  # noqa: E402
-
 import httpx  # noqa: E402
+from streamlit.testing.v1 import AppTest  # noqa: E402
 
 from api_client import APIClient, BackendError  # noqa: E402
 from core.ml_engine import MLEngine  # noqa: E402
 from fakes import FakeMLEngine, FakePublisher, FakeSupabase  # noqa: E402
-from test_backend_api import load_backend_app  # noqa: E402
 from helpers import PROJECT_ROOT  # noqa: E402
+from test_backend_api import load_backend_app  # noqa: E402
 
 FRONTEND = PROJECT_ROOT / "frontend" / "src"
 USER_ID = "00000000-0000-0000-0000-000000000001"
@@ -28,8 +28,14 @@ class RecordingApi:
         self.error = error
 
     def create_appointment(self, patient_id, appointment_day, sms_received, patient_data=None):
-        self.calls.append(dict(patient_id=patient_id, appointment_day=appointment_day,
-                               sms_received=sms_received, patient_data=patient_data))
+        self.calls.append(
+            dict(
+                patient_id=patient_id,
+                appointment_day=appointment_day,
+                sms_received=sms_received,
+                patient_data=patient_data,
+            )
+        )
         if self.error:
             raise self.error
         return {"appointment_id": 1001, "probability": self.probability, "predicted_no_show": self.probability >= 0.5}
@@ -57,6 +63,7 @@ def submit_new_appointment(at, patient_id, neighbourhood=None):
 
 # ---------------------------------------------------------------- Nova consulta
 
+
 def test_nova_consulta_paciente_existente_mostra_a_previsao():
     api = RecordingApi(probability=0.3)
     at = submit_new_appointment(page("pages/nova_consulta.py", api), "123")
@@ -73,11 +80,14 @@ def test_nova_consulta_risco_alto_mostra_aviso():
     assert "Risco alto" in at.warning[0].value
 
 
-@pytest.mark.parametrize("error,message", [
-    (BackendError("Paciente não encontrado", 404), "Esse paciente não existe."),
-    (BackendError("Já existe um paciente com esse número", 409), "Já existe um paciente com esse número"),
-    (BackendError("Não foi possível contactar o serviço de previsões."), "Não foi possível contactar"),
-])
+@pytest.mark.parametrize(
+    "error,message",
+    [
+        (BackendError("Paciente não encontrado", 404), "Esse paciente não existe."),
+        (BackendError("Já existe um paciente com esse número", 409), "Já existe um paciente com esse número"),
+        (BackendError("Não foi possível contactar o serviço de previsões."), "Não foi possível contactar"),
+    ],
+)
 def test_nova_consulta_mostra_erros_do_backend(error, message):
     at = submit_new_appointment(page("pages/nova_consulta.py", RecordingApi(error=error)), "123")
     assert at.error[0].value.startswith(message)
@@ -113,6 +123,7 @@ def test_nova_consulta_paciente_novo_com_espacos_no_numero():
 
 # ---------------------------------------------------------------- Registar presença
 
+
 def backend_api(monkeypatch, tables, role="receptionist"):
     """APIClient ligado ao backend verdadeiro (Flask via WSGI, sem rede) com uma BD em memória e um funcionário
     com este papel. As leituras e as escritas passam pelo backend, como no cluster."""
@@ -131,10 +142,26 @@ def backend_api(monkeypatch, tables, role="receptionist"):
 def attendance_api(monkeypatch, day=None):
     day = (day or date.today()).isoformat()
     overview = [
-        {"appointment_id": 1, "appointment_day": day, "patient_id": 9, "gender": "F", "age": 30,
-         "neighbourhood": "CENTRO", "probability": 0.7, "no_show": None},
-        {"appointment_id": 2, "appointment_day": day, "patient_id": 3, "gender": "M", "age": 50,
-         "neighbourhood": "CENTRO", "probability": 0.1, "no_show": None},
+        {
+            "appointment_id": 1,
+            "appointment_day": day,
+            "patient_id": 9,
+            "gender": "F",
+            "age": 30,
+            "neighbourhood": "CENTRO",
+            "probability": 0.7,
+            "no_show": None,
+        },
+        {
+            "appointment_id": 2,
+            "appointment_day": day,
+            "patient_id": 3,
+            "gender": "M",
+            "age": 50,
+            "neighbourhood": "CENTRO",
+            "probability": 0.1,
+            "no_show": None,
+        },
     ]
     # Como na BD real, a vista mostra logo o que se grava na tabela
     return backend_api(monkeypatch, {"appointment_overview": overview, "appointments": overview})
@@ -192,17 +219,49 @@ def test_registar_presenca_sem_consultas(monkeypatch):
 # ---------------------------------------------------------------- Previsões
 
 OVERVIEW = [
-    {"appointment_id": 1, "appointment_day": "2016-05-02", "patient_id": 1, "gender": "F", "age": 30,
-     "neighbourhood": "CENTRO", "sms_received": True, "probability": 0.8, "model_name": "LightGBM_v1",
-     "predicted_no_show": True, "initial_probability": 0.45, "scored_by": "spark",
-     "updated_at": "2016-05-01T02:00:12+00:00", "no_show": None},
+    {
+        "appointment_id": 1,
+        "appointment_day": "2016-05-02",
+        "patient_id": 1,
+        "gender": "F",
+        "age": 30,
+        "neighbourhood": "CENTRO",
+        "sms_received": True,
+        "probability": 0.8,
+        "model_name": "LightGBM_v1",
+        "predicted_no_show": True,
+        "initial_probability": 0.45,
+        "scored_by": "spark",
+        "updated_at": "2016-05-01T02:00:12+00:00",
+        "no_show": None,
+    },
     # Acima de 0,5 mas abaixo do threshold do modelo: não é risco alto
-    {"appointment_id": 2, "appointment_day": "2016-05-03", "patient_id": 2, "gender": "M", "age": 50,
-     "neighbourhood": "CENTRO", "sms_received": False, "probability": 0.55, "model_name": "LightGBM_v1",
-     "predicted_no_show": False, "no_show": None},
-    {"appointment_id": 3, "appointment_day": "2016-05-04", "patient_id": 3, "gender": "F", "age": 70,
-     "neighbourhood": "CENTRO", "sms_received": False, "probability": None, "model_name": None,
-     "predicted_no_show": None, "no_show": None},
+    {
+        "appointment_id": 2,
+        "appointment_day": "2016-05-03",
+        "patient_id": 2,
+        "gender": "M",
+        "age": 50,
+        "neighbourhood": "CENTRO",
+        "sms_received": False,
+        "probability": 0.55,
+        "model_name": "LightGBM_v1",
+        "predicted_no_show": False,
+        "no_show": None,
+    },
+    {
+        "appointment_id": 3,
+        "appointment_day": "2016-05-04",
+        "patient_id": 3,
+        "gender": "F",
+        "age": 70,
+        "neighbourhood": "CENTRO",
+        "sms_received": False,
+        "probability": None,
+        "model_name": None,
+        "predicted_no_show": None,
+        "no_show": None,
+    },
 ]
 
 
@@ -244,8 +303,10 @@ def test_previsoes_ficam_no_audit_log(previsoes_api):
 
 def test_previsoes_com_o_backend_em_baixo_mostra_o_erro(monkeypatch):
     api = backend_api(monkeypatch, {})
-    api.http = httpx.Client(base_url="http://backend", transport=httpx.MockTransport(
-        lambda request: (_ for _ in ()).throw(httpx.ConnectError("connection refused"))))
+    api.http = httpx.Client(
+        base_url="http://backend",
+        transport=httpx.MockTransport(lambda request: (_ for _ in ()).throw(httpx.ConnectError("connection refused"))),
+    )
     at = page("pages/previsoes.py", api)
     assert not at.exception
     assert at.error[0].value.startswith("Não foi possível contactar o serviço de previsões")
@@ -253,14 +314,16 @@ def test_previsoes_com_o_backend_em_baixo_mostra_o_erro(monkeypatch):
 
 # ---------------------------------------------------------------- Auditoria
 
+
 def test_auditoria_mostra_quem_viu_o_que(monkeypatch):
     api = backend_api(monkeypatch, {"appointments": OVERVIEW, "appointment_overview": OVERVIEW}, role="admin")
     page("pages/previsoes.py", api, user_role="admin")
     at = page("pages/auditoria.py", api, user_role="admin")
     assert not at.exception
     df = at.dataframe[0].value
-    assert df[["user_name", "user_role", "action", "patients"]].values.tolist() == \
-        [["Ana", "admin", "Viu previsões", "1, 2"]]
+    assert df[["user_name", "user_role", "action", "patients"]].values.tolist() == [
+        ["Ana", "admin", "Viu previsões", "1, 2"]
+    ]
 
 
 def test_auditoria_filtra_por_paciente(monkeypatch):
@@ -281,6 +344,7 @@ def test_so_o_admin_ve_a_pagina_de_auditoria(monkeypatch, role):
 
 # ---------------------------------------------------------------- Página principal
 
+
 def test_cargo_de_todos_os_papeis_da_bd(schema_sql):
     import re
 
@@ -293,6 +357,7 @@ def test_cargo_de_todos_os_papeis_da_bd(schema_sql):
 
 
 # ---------------------------------------------------------------- Login e papéis
+
 
 class LoginApi:
     """Substitui o APIClient no login: o Supabase Auth aceita a password e devolve este perfil."""
@@ -324,8 +389,11 @@ def login(api):
 def test_login_com_perfil_guarda_nome_e_papel():
     at = login(LoginApi([{"name": "Ana", "role": "doctor"}]))
     assert not at.exception
-    assert (at.session_state["user_id"], at.session_state["user_name"], at.session_state["user_role"]) == \
-        (USER_ID, "Ana", "doctor")
+    assert (at.session_state["user_id"], at.session_state["user_name"], at.session_state["user_role"]) == (
+        USER_ID,
+        "Ana",
+        "doctor",
+    )
 
 
 def test_login_sem_perfil_faz_logout_e_nao_entra():
@@ -336,10 +404,13 @@ def test_login_sem_perfil_faz_logout_e_nao_entra():
     assert at.error[0].value == "Esta conta não tem perfil de funcionário. Fala com o administrador."
 
 
-@pytest.mark.parametrize("name, message", [
-    ("pages/nova_consulta.py", "Só a receção e os administradores podem marcar consultas."),
-    ("pages/registar_presenca.py", "Só a receção e os administradores podem registar presenças."),
-])
+@pytest.mark.parametrize(
+    "name, message",
+    [
+        ("pages/nova_consulta.py", "Só a receção e os administradores podem marcar consultas."),
+        ("pages/registar_presenca.py", "Só a receção e os administradores podem registar presenças."),
+    ],
+)
 def test_doctor_nao_ve_os_formularios_de_escrita(name, message):
     at = page(name, RecordingApi(), user_role="doctor")
     assert not at.exception

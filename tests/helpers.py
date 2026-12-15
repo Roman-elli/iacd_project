@@ -38,19 +38,21 @@ def make_raw_appointments(n_rows: int = 400, n_patients: int = 120, seed: int = 
     base = pd.Timestamp("2016-04-01", tz="UTC")
     scheduled = base + pd.to_timedelta(rng.integers(0, 40 * 24 * 3600, n_rows), unit="s")
     appointment = scheduled.normalize() + pd.to_timedelta(rng.integers(0, 30, n_rows), unit="D")
-    return pd.DataFrame({
-        "PatientId": rng.integers(1, n_patients + 1, n_rows).astype(float) * 1e6,
-        "AppointmentID": np.arange(n_rows) + 5_000_000,
-        "Gender": rng.choice(["F", "M"], n_rows),
-        "ScheduledDay": scheduled.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "AppointmentDay": appointment.strftime("%Y-%m-%dT00:00:00Z"),
-        "Age": rng.integers(0, 100, n_rows),
-        "Neighbourhood": rng.choice(["CENTRO", "JARDIM DA PENHA", "MARUÍPE", "ITARARÉ"], n_rows),
-        "Scholarship": rng.integers(0, 2, n_rows),
-        "Hipertension": rng.integers(0, 2, n_rows),
-        "Diabetes": rng.integers(0, 2, n_rows),
-        "Alcoholism": rng.integers(0, 2, n_rows),
-        "Handcap": rng.integers(0, 2, n_rows),
-        "SMS_received": rng.integers(0, 2, n_rows),
-        "No-show": rng.choice(["No", "Yes"], n_rows, p=[0.8, 0.2]),
-    })
+    return pd.DataFrame(
+        {
+            "PatientId": rng.integers(1, n_patients + 1, n_rows).astype(float) * 1e6,
+            "AppointmentID": np.arange(n_rows) + 5_000_000,
+            "Gender": rng.choice(["F", "M"], n_rows),
+            "ScheduledDay": scheduled.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "AppointmentDay": appointment.strftime("%Y-%m-%dT00:00:00Z"),
+            "Age": rng.integers(0, 100, n_rows),
+            "Neighbourhood": rng.choice(["CENTRO", "JARDIM DA PENHA", "MARUÍPE", "ITARARÉ"], n_rows),
+            "Scholarship": rng.integers(0, 2, n_rows),
+            "Hipertension": rng.integers(0, 2, n_rows),
+            "Diabetes": rng.integers(0, 2, n_rows),
+            "Alcoholism": rng.integers(0, 2, n_rows),
+            "Handcap": rng.integers(0, 2, n_rows),
+            "SMS_received": rng.integers(0, 2, n_rows),
+            "No-show": rng.choice(["No", "Yes"], n_rows, p=[0.8, 0.2]),
+        }
+    )

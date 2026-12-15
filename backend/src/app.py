@@ -1,18 +1,20 @@
 import os
-from flask import Flask
+
 from dotenv import load_dotenv
+from flask import Flask
 from supabase import Client, create_client
 
 load_dotenv()
 
-from core.events import create_publisher
-from core.ml_engine import MLEngine
-from core.model_registry import download_model
-from core.observability import DatabaseCheck, init_request_logging
 from api.v1_appointments import appointments_bp
 from api.v1_attendance import attendance_bp
 from api.v1_audit import audit_bp
 from api.v1_predictions import predictions_bp
+from core.events import create_publisher
+from core.ml_engine import MLEngine
+from core.model_registry import download_model
+from core.observability import DatabaseCheck, init_request_logging
+
 
 def create_app(db: Client | None = None, events=None):
     """db e events permitem passar outros clientes (ex.: nos testes); por omissão ligam ao Supabase do .env
@@ -81,6 +83,7 @@ def create_app(db: Client | None = None, events=None):
         return body, 200 if db_status["ok"] else 503
 
     return app
+
 
 if __name__ == "__main__":
     app = create_app()

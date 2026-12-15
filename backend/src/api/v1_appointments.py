@@ -1,16 +1,17 @@
-from datetime import datetime, timezone
-from flask import Blueprint, current_app, g, request, jsonify
-from supabase import PostgrestAPIError
+from datetime import UTC, datetime
+
+from flask import Blueprint, current_app, g, jsonify, request
 from pydantic import ValidationError
+from supabase import PostgrestAPIError
 
 from api.auth import FRONT_DESK, require_auth, require_role
-from noshow_shared.events import TOPIC_APPOINTMENTS, AppointmentScheduled, PatientData
-from noshow_shared.features import build_features
 from core.ml_engine import MLEngine
 from core.observability import log_fields
 from domain.schemas import NewAppointmentRequest
+from noshow_shared.events import TOPIC_APPOINTMENTS, AppointmentScheduled, PatientData
+from noshow_shared.features import build_features
 
-appointments_bp = Blueprint('appointments', __name__)
+appointments_bp = Blueprint("appointments", __name__)
 
 # Códigos de erro do Postgres que são culpa do pedido e não do servidor
 DB_CONFLICTS = {
@@ -18,20 +19,22 @@ DB_CONFLICTS = {
     "23503": "O paciente ou o perfil do utilizador não existe",
 }
 
+
 def publish_scheduled(*, patient: dict, **fields) -> None:
     """Publica um AppointmentScheduled (source="app") com a chave do hospital: os eventos de um hospital ficam
     na mesma partição, por ordem."""
     hospital_id = current_app.config["HOSPITAL_ID"]
     try:
-        event = AppointmentScheduled(source="app", hospital_id=hospital_id,
-                                     patient=PatientData.model_validate(patient), **fields)
+        event = AppointmentScheduled(
+            source="app", hospital_id=hospital_id, patient=PatientData.model_validate(patient), **fields
+        )
     except ValidationError:
         current_app.logger.exception("Evento da consulta %s inválido; não publicado", fields.get("appointment_id"))
         return
     current_app.extensions["events"].publish(TOPIC_APPOINTMENTS, str(hospital_id), event)
 
 
-@appointments_bp.route('/predict-and-save', methods=['POST'])
+@appointments_bp.route("/predict-and-save", methods=["POST"])
 @require_auth
 @require_role(*FRONT_DESK)
 def predict_and_save():
@@ -60,20 +63,23 @@ def predict_and_save():
             patient_db = existing[0]
 
         # 3. Histórico Seguro: só consultas que já aconteceram (no_show preenchido)
-        historico = db.table("appointments") \
-            .select("no_show") \
-            .eq("patient_id", req.patient_id) \
-            .not_.is_("no_show", "null") \
-            .execute().data
+        historico = (
+            db.table("appointments")
+            .select("no_show")
+            .eq("patient_id", req.patient_id)
+            .not_.is_("no_show", "null")
+            .execute()
+            .data
+        )
         past_no_shows = [c.get("no_show") is True for c in historico]
 
         # 4. Risco do Bairro em tempo real, a partir das faltas registadas na BD
-        ml = MLEngine(models_dir="") # O caminho já foi carregado no app.py
+        ml = MLEngine(models_dir="")  # O caminho já foi carregado no app.py
         stats = db.table("neighbourhood_stats").select("*").execute().data
         bairro_risco = ml.get_neighbourhood_risk(patient_db["neighbourhood"], stats)
 
         # 5. Criar as features (as mesmas do treino) e Prever
-        scheduled_at = datetime.now(timezone.utc)
+        scheduled_at = datetime.now(UTC)
         features = build_features(
             patient=patient_db,
             appointment_day=req.appointment_data.appointment_day,
@@ -87,18 +93,25 @@ def predict_and_save():
         log_fields(probability=probability, predicted_no_show=predicted_no_show, model=ml.model_name)
 
         # 6. Guardar Paciente (se novo), Consulta, Previsão e auditoria numa só transação (database/schema.sql)
-        appointment_id = db.rpc("create_appointment_with_prediction", {
-            "p_patient_id": req.patient_id,
-            "p_patient": patient_db if req.is_new_patient else None,
-            "p_scheduled_at": scheduled_at.isoformat(),
-            "p_appointment_day": req.appointment_data.appointment_day.isoformat(),
-            "p_sms_received": req.appointment_data.sms_received,
-            "p_created_by": g.user_id,
-            "p_model_name": ml.model_name,
-            "p_probability": probability,
-            "p_predicted_no_show": predicted_no_show,
-            "p_request_id": g.get("request_id"),  # a mesma transação grava o audit_log (FR-04, NFR-04)
-        }).execute().data
+        appointment_id = (
+            db.rpc(
+                "create_appointment_with_prediction",
+                {
+                    "p_patient_id": req.patient_id,
+                    "p_patient": patient_db if req.is_new_patient else None,
+                    "p_scheduled_at": scheduled_at.isoformat(),
+                    "p_appointment_day": req.appointment_data.appointment_day.isoformat(),
+                    "p_sms_received": req.appointment_data.sms_received,
+                    "p_created_by": g.user_id,
+                    "p_model_name": ml.model_name,
+                    "p_probability": probability,
+                    "p_predicted_no_show": predicted_no_show,
+                    "p_request_id": g.get("request_id"),  # a mesma transação grava o audit_log (FR-04, NFR-04)
+                },
+            )
+            .execute()
+            .data
+        )
         log_fields(appointment_id=appointment_id)
 
     except PostgrestAPIError as e:
@@ -125,9 +138,14 @@ def predict_and_save():
     )
 
     # 8. Retornar Sucesso ao Frontend
-    return jsonify({
-        "message": "Consulta e Previsão registadas",
-        "appointment_id": appointment_id,
-        "probability": probability,
-        "predicted_no_show": predicted_no_show,
-    }), 201
+    return (
+        jsonify(
+            {
+                "message": "Consulta e Previsão registadas",
+                "appointment_id": appointment_id,
+                "probability": probability,
+                "predicted_no_show": predicted_no_show,
+            }
+        ),
+        201,
+    )

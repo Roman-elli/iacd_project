@@ -1,5 +1,6 @@
 """As features do pacote shared (API e jobs em lote) têm de ser as mesmas que o treino cria."""
-from datetime import date, datetime, timedelta, timezone
+
+from datetime import UTC, date, datetime, timedelta
 
 import numpy as np
 import pandas as pd
@@ -8,7 +9,7 @@ import pytest
 from noshow_shared import features
 
 PATIENT = dict(gender="F", age=30, scholarship=False, hipertension=True, diabetes=False, alcoholism=False, handcap=1)
-SCHEDULED_AT = datetime(2016, 4, 29, 18, 38, tzinfo=timezone.utc)  # sexta-feira
+SCHEDULED_AT = datetime(2016, 4, 29, 18, 38, tzinfo=UTC)  # sexta-feira
 
 
 def build(appointment_day=date(2016, 5, 2), past_no_shows=(True, False), patient=PATIENT, scheduled_at=SCHEDULED_AT):
@@ -29,13 +30,30 @@ def test_mesmas_colunas_que_o_treino(mlops, raw_df):
 
 def test_igual_ao_treino_para_a_mesma_consulta(mlops):
     """Uma consulta do CSV original passa pelo pipeline de treino e pela API e dá as mesmas features."""
-    raw = pd.DataFrame([{
-        "PatientId": 1.0, "AppointmentID": 1, "Gender": "F", "ScheduledDay": "2016-04-29T18:38:08Z",
-        "AppointmentDay": "2016-05-02T00:00:00Z", "Age": 30, "Neighbourhood": "CENTRO", "Scholarship": 0,
-        "Hipertension": 1, "Diabetes": 0, "Alcoholism": 0, "Handcap": 1, "SMS_received": 1, "No-show": "No",
-    }])
+    raw = pd.DataFrame(
+        [
+            {
+                "PatientId": 1.0,
+                "AppointmentID": 1,
+                "Gender": "F",
+                "ScheduledDay": "2016-04-29T18:38:08Z",
+                "AppointmentDay": "2016-05-02T00:00:00Z",
+                "Age": 30,
+                "Neighbourhood": "CENTRO",
+                "Scholarship": 0,
+                "Hipertension": 1,
+                "Diabetes": 0,
+                "Alcoholism": 0,
+                "Handcap": 1,
+                "SMS_received": 1,
+                "No-show": "No",
+            }
+        ]
+    )
     X, _ = mlops.train.engineer_features(mlops.pipeline.transform_data(raw))
-    api = features.build_features(PATIENT, date(2016, 5, 2), True, datetime(2016, 4, 29, 18, 38, 8, tzinfo=timezone.utc), [], 0.0)
+    api = features.build_features(
+        PATIENT, date(2016, 5, 2), True, datetime(2016, 4, 29, 18, 38, 8, tzinfo=UTC), [], 0.0
+    )
     for col in X.columns:
         assert api[col].iloc[0] == X[col].iloc[0], col
 
@@ -70,29 +88,57 @@ def test_lote_igual_a_uma_consulta_de_cada_vez():
     rows = []
     for _ in range(50):
         scheduled_at = SCHEDULED_AT + timedelta(days=int(rng.integers(0, 60)), hours=int(rng.integers(0, 23)))
-        rows.append(dict(
-            patient=dict(PATIENT, age=int(rng.integers(0, 110)), gender=str(rng.choice(["F", "M"])),
-                         scholarship=bool(rng.integers(0, 2))),
-            appointment_day=scheduled_at.date() + timedelta(days=int(rng.integers(0, 45))),
-            sms_received=bool(rng.integers(0, 2)), scheduled_at=scheduled_at,
-            past_no_shows=[bool(x) for x in rng.integers(0, 2, size=int(rng.integers(0, 5)))],
-            neighbourhood_risk=float(rng.random()),
-        ))
+        rows.append(
+            dict(
+                patient=dict(
+                    PATIENT,
+                    age=int(rng.integers(0, 110)),
+                    gender=str(rng.choice(["F", "M"])),
+                    scholarship=bool(rng.integers(0, 2)),
+                ),
+                appointment_day=scheduled_at.date() + timedelta(days=int(rng.integers(0, 45))),
+                sms_received=bool(rng.integers(0, 2)),
+                scheduled_at=scheduled_at,
+                past_no_shows=[bool(x) for x in rng.integers(0, 2, size=int(rng.integers(0, 5)))],
+                neighbourhood_risk=float(rng.random()),
+            )
+        )
     one_by_one = pd.concat([features.build_features(**r) for r in rows], ignore_index=True)
-    batch = features.build_features_batch(pd.DataFrame([{
-        **{k: r["patient"][k] for k in features.PATIENT_FIELDS},
-        "sms_received": r["sms_received"], "scheduled_at": r["scheduled_at"], "appointment_day": r["appointment_day"],
-        "past_appointments": len(r["past_no_shows"]), "past_noshows": sum(r["past_no_shows"]),
-        "neighbourhood_risk": r["neighbourhood_risk"],
-    } for r in rows]))
+    batch = features.build_features_batch(
+        pd.DataFrame(
+            [
+                {
+                    **{k: r["patient"][k] for k in features.PATIENT_FIELDS},
+                    "sms_received": r["sms_received"],
+                    "scheduled_at": r["scheduled_at"],
+                    "appointment_day": r["appointment_day"],
+                    "past_appointments": len(r["past_no_shows"]),
+                    "past_noshows": sum(r["past_no_shows"]),
+                    "neighbourhood_risk": r["neighbourhood_risk"],
+                }
+                for r in rows
+            ]
+        )
+    )
     pd.testing.assert_frame_equal(batch, one_by_one)
 
 
 def test_lote_mantem_o_indice():
-    df = pd.DataFrame([{
-        **PATIENT, "sms_received": True, "scheduled_at": SCHEDULED_AT, "appointment_day": date(2016, 5, 2),
-        "past_appointments": 0, "past_noshows": 0, "neighbourhood_risk": 0.2,
-    }] * 3, index=[10, 20, 30])
+    df = pd.DataFrame(
+        [
+            {
+                **PATIENT,
+                "sms_received": True,
+                "scheduled_at": SCHEDULED_AT,
+                "appointment_day": date(2016, 5, 2),
+                "past_appointments": 0,
+                "past_noshows": 0,
+                "neighbourhood_risk": 0.2,
+            }
+        ]
+        * 3,
+        index=[10, 20, 30],
+    )
     assert list(features.build_features_batch(df).index) == [10, 20, 30]
 
 

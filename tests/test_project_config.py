@@ -1,4 +1,5 @@
 """Verificações estáticas de infraestrutura e configuração (Dockerfiles, requirements, artefactos)."""
+
 import json
 import re
 import subprocess
@@ -13,12 +14,15 @@ def pinned_version(requirements: str, package: str) -> str:
     return re.search(rf"^{package}==([\d.]+)$", requirements, re.M).group(1)
 
 
-@pytest.mark.parametrize("path", [
-    "backend/Dockerfile",
-    "mlops/Dockerfile",
-    "infra/mlflow/Dockerfile",
-    "infra/docker-compose.yml",
-])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "backend/Dockerfile",
+        "mlops/Dockerfile",
+        "infra/mlflow/Dockerfile",
+        "infra/docker-compose.yml",
+    ],
+)
 def test_ficheiros_de_infra_nao_estao_vazios(path):
     assert (PROJECT_ROOT / path).read_text().strip()
 
@@ -89,8 +93,7 @@ def test_notebook_consegue_importar_src():
     # Bibliotecas pesadas (shap, sklearn...) não interessam para este teste
     third_party = r"^(import|from) (numpy|pandas|shap|joblib|matplotlib|tqdm|sklearn)\b"
     setup = "\n".join(line for line in setup.splitlines() if not re.match(third_party, line))
-    r = subprocess.run([sys.executable, "-c", setup],
-                       cwd=PROJECT_ROOT / "mlops" / "notebooks", capture_output=True)
+    r = subprocess.run([sys.executable, "-c", setup], cwd=PROJECT_ROOT / "mlops" / "notebooks", capture_output=True)
     assert r.returncode == 0, r.stderr.decode()[-300:]
 
 

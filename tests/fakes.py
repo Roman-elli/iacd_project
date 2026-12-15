@@ -1,7 +1,8 @@
 """Duplos de teste: um Supabase em memória com a parte da API do postgrest que o projeto usa."""
+
 import copy
-from datetime import datetime, timezone
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 
@@ -121,7 +122,7 @@ class FakeQuery:
         for row in rows:
             row = dict(row)
             if self.table == "audit_log":  # DEFAULT now() do schema.sql
-                row.setdefault("created_at", datetime.now(timezone.utc).isoformat())
+                row.setdefault("created_at", datetime.now(UTC).isoformat())
             id_col = self.db.ID_COLUMNS.get(self.table)
             if id_col and id_col not in row:
                 self.db.next_id += 1
@@ -194,25 +195,57 @@ class FakeSupabase:
     def inserted(self, table: str) -> list:
         return [payload for t, payload in self.inserts if t == table]
 
-    def _rpc_create_appointment_with_prediction(self, p_patient_id, p_patient, p_scheduled_at, p_appointment_day,
-                                                p_sms_received, p_created_by, p_model_name, p_probability,
-                                                p_predicted_no_show, p_request_id=None):
+    def _rpc_create_appointment_with_prediction(
+        self,
+        p_patient_id,
+        p_patient,
+        p_scheduled_at,
+        p_appointment_day,
+        p_sms_received,
+        p_created_by,
+        p_model_name,
+        p_probability,
+        p_predicted_no_show,
+        p_request_id=None,
+    ):
         """Mesmo comportamento da função em database/schema.sql (testada a sério em test_database_schema.py)."""
         if p_patient is not None:
             if any(r["patient_id"] == p_patient_id for r in self.tables.get("patients", [])):
                 raise PostgrestAPIError("duplicate key value violates unique constraint", code="23505")
             self.table("patients").insert({**p_patient, "patient_id": p_patient_id}).execute()
-        appointment = self.table("appointments").insert({
-            "patient_id": p_patient_id, "scheduled_at": p_scheduled_at, "appointment_day": p_appointment_day,
-            "sms_received": p_sms_received, "created_by": p_created_by,
-        }).execute().data[0]
-        self.table("predictions").insert({
-            "appointment_id": appointment["appointment_id"], "model_name": p_model_name,
-            "probability": p_probability, "predicted_no_show": p_predicted_no_show,
-            "initial_probability": p_probability, "initial_model_name": p_model_name, "scored_by": "app",
-        }).execute()
-        self._audit(p_created_by, "create_appointment", [appointment["appointment_id"]], [p_patient_id],
-                    {"new_patient": p_patient is not None}, p_request_id)
+        appointment = (
+            self.table("appointments")
+            .insert(
+                {
+                    "patient_id": p_patient_id,
+                    "scheduled_at": p_scheduled_at,
+                    "appointment_day": p_appointment_day,
+                    "sms_received": p_sms_received,
+                    "created_by": p_created_by,
+                }
+            )
+            .execute()
+            .data[0]
+        )
+        self.table("predictions").insert(
+            {
+                "appointment_id": appointment["appointment_id"],
+                "model_name": p_model_name,
+                "probability": p_probability,
+                "predicted_no_show": p_predicted_no_show,
+                "initial_probability": p_probability,
+                "initial_model_name": p_model_name,
+                "scored_by": "app",
+            }
+        ).execute()
+        self._audit(
+            p_created_by,
+            "create_appointment",
+            [appointment["appointment_id"]],
+            [p_patient_id],
+            {"new_patient": p_patient is not None},
+            p_request_id,
+        )
         return appointment["appointment_id"]
 
     def _rpc_record_attendance(self, p_outcomes, p_today, p_user_id, p_request_id=None):
@@ -226,17 +259,30 @@ class FakeSupabase:
                 saved.append(row)
         self.updates.append(("appointments", {"no_show": "record_attendance"}, len(saved)))
         if saved:
-            self._audit(p_user_id, "register_attendance", sorted(r["appointment_id"] for r in saved),
-                        sorted({r["patient_id"] for r in saved}),
-                        {"no_shows": sum(r["no_show"] for r in saved), "requested": len(p_outcomes)}, p_request_id)
-        return [{"appointment_id": r["appointment_id"], "no_show": r["no_show"]}
-                for r in sorted(saved, key=lambda r: r["appointment_id"])]
+            self._audit(
+                p_user_id,
+                "register_attendance",
+                sorted(r["appointment_id"] for r in saved),
+                sorted({r["patient_id"] for r in saved}),
+                {"no_shows": sum(r["no_show"] for r in saved), "requested": len(p_outcomes)},
+                p_request_id,
+            )
+        return [
+            {"appointment_id": r["appointment_id"], "no_show": r["no_show"]}
+            for r in sorted(saved, key=lambda r: r["appointment_id"])
+        ]
 
     def _audit(self, user_id, action, appointment_ids, patient_ids, details, request_id):
-        self.table("audit_log").insert({
-            "user_id": user_id, "action": action, "appointment_ids": appointment_ids,
-            "patient_ids": patient_ids, "details": details, "request_id": request_id,
-        }).execute()
+        self.table("audit_log").insert(
+            {
+                "user_id": user_id,
+                "action": action,
+                "appointment_ids": appointment_ids,
+                "patient_ids": patient_ids,
+                "details": details,
+                "request_id": request_id,
+            }
+        ).execute()
 
     def audit(self, action: str | None = None) -> list[dict]:
         """Linhas do audit_log (só as de uma ação, se dada)."""

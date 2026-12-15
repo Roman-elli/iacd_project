@@ -6,10 +6,10 @@ from core.audit import record_read
 from core.observability import log_fields
 from domain.schemas import AuditQuery
 
-audit_bp = Blueprint('audit', __name__)
+audit_bp = Blueprint("audit", __name__)
 
 
-@audit_bp.route('/audit', methods=['GET'])
+@audit_bp.route("/audit", methods=["GET"])
 @require_auth
 @require_role("admin")
 def list_audit():

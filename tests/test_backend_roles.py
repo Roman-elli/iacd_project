@@ -1,4 +1,5 @@
 """Papéis no backend: só funcionários (linha em profiles) passam o require_auth, e só receptionist e admin escrevem."""
+
 from datetime import date, timedelta
 
 import pytest
@@ -14,10 +15,12 @@ PAST = (date.today() - timedelta(days=3)).isoformat()
 
 
 def make_db(role):
-    db = FakeSupabase({
-        "patients": [EXISTING_PATIENT],
-        "appointments": [{"appointment_id": 10, "patient_id": 7, "appointment_day": PAST, "no_show": None}],
-    })
+    db = FakeSupabase(
+        {
+            "patients": [EXISTING_PATIENT],
+            "appointments": [{"appointment_id": 10, "patient_id": 7, "appointment_day": PAST, "no_show": None}],
+        }
+    )
     db.add_staff(TOKEN, USER_ID, role=role)
     return db
 
@@ -34,18 +37,24 @@ def predict(client):
 
 
 def attendance(client):
-    return client.post("/api/v1/attendance", json={"outcomes": [{"appointment_id": 10, "no_show": True}]},
-                       headers={"Authorization": f"Bearer {TOKEN}"})
+    return client.post(
+        "/api/v1/attendance",
+        json={"outcomes": [{"appointment_id": 10, "no_show": True}]},
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    )
 
 
 ENDPOINTS = {"predict-and-save": predict, "attendance": attendance}
 
 
 @pytest.mark.parametrize("endpoint", ENDPOINTS)
-@pytest.mark.parametrize("role, message", [
-    (None, "Esta conta não tem perfil de funcionário"),
-    ("doctor", "O seu papel não permite esta ação"),
-])
+@pytest.mark.parametrize(
+    "role, message",
+    [
+        (None, "Esta conta não tem perfil de funcionário"),
+        ("doctor", "O seu papel não permite esta ação"),
+    ],
+)
 def test_sem_perfil_ou_doctor_recebe_403_e_nada_e_gravado(monkeypatch, endpoint, role, message):
     db, events = make_db(role), FakePublisher()
     r = ENDPOINTS[endpoint](make_client(db, events, monkeypatch))

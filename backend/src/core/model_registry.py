@@ -1,4 +1,5 @@
 """Descarrega do MLflow Model Registry os artefactos que o MLEngine carrega (model.pkl e metadados)."""
+
 import tempfile
 
 

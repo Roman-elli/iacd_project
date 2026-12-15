@@ -1,5 +1,6 @@
 """Ligação do job diário ao Supabase (spark/jobs/supabase_db.py). A gravação é testada num Postgres real em
 test_database_schema.py (test_job_grava_com_o_database_url)."""
+
 import pytest
 
 pytest.importorskip("psycopg")
@@ -11,7 +12,7 @@ def test_jdbc_com_o_utilizador_e_a_password_a_parte():
     assert options == {
         "url": "jdbc:postgresql://aws-0-eu-west-1.pooler.supabase.com:5432/postgres",
         "user": "postgres.abc",
-        "password": "p@ss:w",   # a password vem codificada no URL
+        "password": "p@ss:w",  # a password vem codificada no URL
         "driver": "org.postgresql.Driver",
     }
 

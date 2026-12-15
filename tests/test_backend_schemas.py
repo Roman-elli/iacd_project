@@ -1,12 +1,20 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
 
 from domain.schemas import AppointmentData, NewAppointmentRequest, PatientData
 
-VALID_PATIENT = dict(gender="F", age=30, neighbourhood="CENTRO", scholarship=False,
-                     hipertension=True, diabetes=False, alcoholism=False, handcap=0)
+VALID_PATIENT = dict(
+    gender="F",
+    age=30,
+    neighbourhood="CENTRO",
+    scholarship=False,
+    hipertension=True,
+    diabetes=False,
+    alcoholism=False,
+    handcap=0,
+)
 VALID_APPOINTMENT = dict(appointment_day="2030-01-15", sms_received=True)
 
 
@@ -15,12 +23,20 @@ def test_patient_valido():
     assert p.gender == "F" and p.age == 30
 
 
-@pytest.mark.parametrize("field,value", [
-    ("gender", "X"), ("gender", "f"), ("gender", "FM"),
-    ("age", -1), ("age", 121),
-    ("handcap", -1), ("handcap", 5),
-    ("neighbourhood", "   "), ("neighbourhood", "X" * 101),
-])
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("gender", "X"),
+        ("gender", "f"),
+        ("gender", "FM"),
+        ("age", -1),
+        ("age", 121),
+        ("handcap", -1),
+        ("handcap", 5),
+        ("neighbourhood", "   "),
+        ("neighbourhood", "X" * 101),
+    ],
+)
 def test_patient_rejeita_valores_fora_do_dominio(field, value):
     with pytest.raises(ValidationError):
         PatientData(**{**VALID_PATIENT, field: value})
@@ -36,7 +52,7 @@ def test_appointment_converte_data():
 
 
 def test_consulta_hoje_e_aceite_e_ontem_nao():
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(UTC).date()
     assert AppointmentData(appointment_day=today, sms_received=False).appointment_day == today
     with pytest.raises(ValidationError, match="passado"):
         AppointmentData(appointment_day=today - timedelta(days=1), sms_received=False)

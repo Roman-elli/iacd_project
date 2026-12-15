@@ -1,5 +1,6 @@
 """Frontend (APIClient) a falar com o backend real (Flask via WSGI), sem rede e com o Supabase em memória.
 Garante que o pedido que o frontend monta é o que a rota do backend aceita."""
+
 from datetime import date, timedelta
 
 import httpx
@@ -19,8 +20,8 @@ NEXT_WEEK = date.today() + timedelta(days=7)
 def db(monkeypatch):
     monkeypatch.setattr(MLEngine, "_instance", FakeMLEngine(probability=0.65))
     fake = FakeSupabase({"patients": [EXISTING_PATIENT], "appointments": []})
-    fake.add_staff(TOKEN, USER_ID)        # o backend valida este token e o perfil...
-    fake.auth.session_token = TOKEN        # ...que é o da sessão do frontend
+    fake.add_staff(TOKEN, USER_ID)  # o backend valida este token e o perfil...
+    fake.auth.session_token = TOKEN  # ...que é o da sessão do frontend
     return fake
 
 

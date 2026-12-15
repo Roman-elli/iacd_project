@@ -18,6 +18,7 @@ def features_for(mlops, *rows):
 
 # ---------------------------------------------------------------- engineer_features: sem fuga de informação
 
+
 def test_historico_do_paciente_so_usa_consultas_anteriores(mlops):
     X = features_for(
         mlops,
@@ -64,8 +65,8 @@ def test_risco_do_bairro_so_usa_faltas_anteriores_a_marcacao(mlops):
     X = features_for(
         mlops,
         (1, "2016-04-01T09:00:00Z", "2016-04-01T00:00:00Z", "Yes"),
-        (2, "2016-04-01T10:00:00Z", "2016-04-01T00:00:00Z", "No"),   # mesmo dia: não vê a 1.ª
-        (3, "2016-04-02T09:00:00Z", "2016-04-02T00:00:00Z", "No"),   # vê as duas do dia 1 (1 falta em 2)
+        (2, "2016-04-01T10:00:00Z", "2016-04-01T00:00:00Z", "No"),  # mesmo dia: não vê a 1.ª
+        (3, "2016-04-02T09:00:00Z", "2016-04-02T00:00:00Z", "No"),  # vê as duas do dia 1 (1 falta em 2)
     )
     # Sem resultados anteriores usa-se a média do dataset (1/3) como constante
     assert X["Neighbourhood_Risk"].tolist()[:2] == pytest.approx([1 / 3, 1 / 3])
@@ -74,7 +75,9 @@ def test_risco_do_bairro_so_usa_faltas_anteriores_a_marcacao(mlops):
 
 def test_sem_colunas_de_target_ou_identificadores(engineered):
     _, X, _ = engineered
-    assert not {"No-show", "NoShow_num", "PatientId", "Neighbourhood", "ScheduledDay", "AppointmentDay"} & set(X.columns)
+    assert not {"No-show", "NoShow_num", "PatientId", "Neighbourhood", "ScheduledDay", "AppointmentDay"} & set(
+        X.columns
+    )
 
 
 def test_X_e_y_alinhados(engineered):
@@ -84,6 +87,7 @@ def test_X_e_y_alinhados(engineered):
 
 
 # ---------------------------------------------------------------- build_pipeline
+
 
 def test_pipeline_ajusta_o_preprocessador_so_com_os_dados_do_fit(mlops, engineered):
     _, X, y = engineered
@@ -104,6 +108,7 @@ def test_pipeline_lida_com_categorias_desconhecidas(mlops, engineered):
 
 
 # ---------------------------------------------------------------- risco dos bairros (neighbourhood_risk.json)
+
 
 def neighbourhood_rows(*rows):
     """(bairro, faltou) -> DataFrame mínimo para build_neighbourhood_risk."""
@@ -144,6 +149,7 @@ def test_save_artifacts_gera_o_que_o_backend_carrega(mlops, trained_artifacts, t
 
 
 # ---------------------------------------------------------------- divisão e validação temporais
+
 
 def test_temporal_split_teste_sao_os_ultimos_dias(mlops, engineered):
     df, X, _ = engineered
@@ -209,6 +215,7 @@ def test_tune_model_devolve_modelo_com_hiperparametros_no_intervalo(mlops, engin
 
 def test_get_optuna_model_modelo_desconhecido(mlops):
     import optuna
+
     trial = optuna.create_study().ask()
     with pytest.raises(ValueError):
         mlops.train.get_optuna_model(trial, "SVM")
@@ -216,14 +223,15 @@ def test_get_optuna_model_modelo_desconhecido(mlops):
 
 # ---------------------------------------------------------------- analyze
 
+
 def test_simulacao_de_eficiencia_operacional(mlops, capsys):
     # 600 pacientes, 120 faltas; o modelo apanha 60 (TP), falha 60 (FN) e dá 60 falsos alarmes (FP)
     y_true = pd.Series([1] * 120 + [0] * 480)
     y_pred = np.array([1] * 60 + [0] * 60 + [1] * 60 + [0] * 420)
     mlops.analyze.simulate_operational_efficiency(y_true, y_pred)
     out = capsys.readouterr().out
-    assert "Sem IA (Ligar a todos):     30 horas" in out       # 600 * 3 min
-    assert "Com IA (Apenas Alto Risco): 6 horas" in out        # 120 * 3 min
-    assert "Sem IA (Todas as faltas):   60 horas" in out       # 120 * 30 min
-    assert "Com IA (Faltas reduzidas):  48 horas" in out       # (60 + 60*0.6) * 30 min
-    assert "Aprox. 24 consultas salvas" in out                 # 60 * 0.4
+    assert "Sem IA (Ligar a todos):     30 horas" in out  # 600 * 3 min
+    assert "Com IA (Apenas Alto Risco): 6 horas" in out  # 120 * 3 min
+    assert "Sem IA (Todas as faltas):   60 horas" in out  # 120 * 30 min
+    assert "Com IA (Faltas reduzidas):  48 horas" in out  # (60 + 60*0.6) * 30 min
+    assert "Aprox. 24 consultas salvas" in out  # 60 * 0.4

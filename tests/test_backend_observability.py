@@ -1,4 +1,5 @@
 """Testes da observabilidade do backend: /health, /health/live e a linha de log por pedido."""
+
 import pytest
 
 import core.model_registry
@@ -21,6 +22,7 @@ def make_client(db, engine):
         app = load_backend_app().create_app(db=db, events=FakePublisher())
         app.config["TESTING"] = True
         return app.test_client()
+
     return make
 
 
@@ -44,13 +46,18 @@ def fields_of(line: str) -> dict:
 
 # ---------------------------------------------------------------- /health
 
+
 def test_health_diz_o_modelo_e_o_estado_da_bd(client):
     r = client.get("/health")
     assert r.status_code == 200
     data = r.get_json()
     assert data["status"] == "ok"
-    assert data["model"] == {"name": FakeMLEngine.model_name, "trained_at": FakeMLEngine.trained_at,
-                             "threshold": FakeMLEngine.threshold, "source": "volume"}
+    assert data["model"] == {
+        "name": FakeMLEngine.model_name,
+        "trained_at": FakeMLEngine.trained_at,
+        "threshold": FakeMLEngine.threshold,
+        "source": "volume",
+    }
     assert data["database"]["ok"] is True and data["database"]["latency_ms"] >= 0
     assert data["kafka"] == {"enabled": True}
     assert data["hospital_id"] == 0
@@ -87,12 +94,13 @@ def test_verificacao_da_bd_fica_guardada_durante_o_ttl():
     assert check.status()["ok"] is True
     db.unreachable = ConnectionError()
     now[0] += 14
-    assert check.status()["ok"] is True       # ainda o resultado guardado
+    assert check.status()["ok"] is True  # ainda o resultado guardado
     now[0] += 1
-    assert check.status()["ok"] is False      # passou o ttl: volta a perguntar à BD
+    assert check.status()["ok"] is False  # passou o ttl: volta a perguntar à BD
 
 
 # ---------------------------------------------------------------- log por pedido
+
 
 def test_log_da_marcacao_tem_utilizador_paciente_previsao_e_latencia(client, request_log):
     r = post(client, body())
@@ -109,8 +117,11 @@ def test_log_da_marcacao_tem_utilizador_paciente_previsao_e_latencia(client, req
 
 def test_log_das_presencas_tem_as_contagens(client, request_log):
     # As consultas do fixture não têm dia marcado, por isso nenhuma é gravada
-    r = client.post("/api/v1/attendance", json={"outcomes": [{"appointment_id": 1, "no_show": True}]},
-                    headers={"Authorization": f"Bearer {TOKEN}"})
+    r = client.post(
+        "/api/v1/attendance",
+        json={"outcomes": [{"appointment_id": 1, "no_show": True}]},
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    )
     assert r.status_code == 200
     f = fields_of(request_log()[0])
     assert (f["outcomes"], f["saved"], f["ignored"]) == ("1", "0", "1")
@@ -128,15 +139,18 @@ def test_health_ok_nao_fica_no_log_mas_a_falha_fica(make_client, db, request_log
     client.get("/health/live")
     assert request_log() == []
     db.unreachable = ConnectionError()
-    make_client().get("/health")   # app nova: a anterior ainda tinha o "ok" guardado
+    make_client().get("/health")  # app nova: a anterior ainda tinha o "ok" guardado
     assert any("path=/health status=503" in line for line in request_log())
 
 
-@pytest.mark.parametrize("incoming, reused", [
-    ("pedido-123", True),
-    ("tem espaços e = sinais", False),
-    ("x" * 65, False),
-])
+@pytest.mark.parametrize(
+    "incoming, reused",
+    [
+        ("pedido-123", True),
+        ("tem espaços e = sinais", False),
+        ("x" * 65, False),
+    ],
+)
 def test_request_id_vindo_de_fora_so_e_reutilizado_se_for_simples(client, request_log, incoming, reused):
     r = client.get("/health/live", headers={"X-Request-ID": incoming})
     assert (r.headers["X-Request-ID"] == incoming) is reused

@@ -1,7 +1,8 @@
 import streamlit as st
 from dotenv import load_dotenv
-from api_client import APIClient
 from supabase import AuthApiError
+
+from api_client import APIClient
 
 load_dotenv()
 
@@ -21,6 +22,7 @@ if "user_id" not in st.session_state:
 
 if "api" not in st.session_state:
     st.session_state.api = APIClient()
+
 
 def login_page():
     st.title("Previsão de Faltas a Consultas")
@@ -73,7 +75,10 @@ with col1:
     st.subheader(f"Bem-vindo(a), {st.session_state.user_name}!")
 
 with col2:
-    st.markdown(f"<div style='text-align: right; padding-top: 15px; color: gray;'>Cargo: <b>{cargo_display}</b></div>", unsafe_allow_html=True)
+    st.markdown(
+        f"<div style='text-align: right; padding-top: 15px; color: gray;'>Cargo: <b>{cargo_display}</b></div>",
+        unsafe_allow_html=True,
+    )
 
 with col3:
     if st.button("Sair", use_container_width=True):
@@ -82,5 +87,7 @@ with col3:
         st.rerun()
 
 st.markdown("---")
-st.write("Escolha uma opção no menu lateral (Previsões, Nova Consulta, Registar Presença ou, para administradores, "
-         "Auditoria) para começar a trabalhar.")
+st.write(
+    "Escolha uma opção no menu lateral (Previsões, Nova Consulta, Registar Presença ou, para administradores, "
+    "Auditoria) para começar a trabalhar."
+)

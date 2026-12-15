@@ -1,4 +1,5 @@
 """Script de treino (mlops/src/run_training.py) e registo no MLflow, com dados sintéticos."""
+
 import pandas as pd
 import pytest
 
@@ -17,8 +18,9 @@ def run_training(mlops, tmp_path, monkeypatch):
 
 
 def results_table():
-    return pd.DataFrame({"Model": ["A", "B", "C"], "cv_roc_auc_mean": [0.70, 0.74, 0.72],
-                         "test_roc_auc": [0.90, 0.60, 0.65]})
+    return pd.DataFrame(
+        {"Model": ["A", "B", "C"], "cv_roc_auc_mean": [0.70, 0.74, 0.72], "test_roc_auc": [0.90, 0.60, 0.65]}
+    )
 
 
 def test_auto_escolhe_pelo_walk_forward_e_nunca_pelo_teste(run_training):
@@ -33,8 +35,14 @@ def test_modelo_pedido_tem_de_ter_sido_treinado(run_training):
 
 def train(run_training, tmp_path, **kwargs):
     df = run_training.data_transform.transform_data(make_raw_appointments(n_rows=1500, n_patients=300))
-    return run_training.run_experiment(df, model_names=["LogisticRegression"], n_trials=1, export_model="auto",
-                                       output_dir=tmp_path / "models", **kwargs)
+    return run_training.run_experiment(
+        df,
+        model_names=["LogisticRegression"],
+        n_trials=1,
+        export_model="auto",
+        output_dir=tmp_path / "models",
+        **kwargs,
+    )
 
 
 def test_modelo_a_exportar_fora_dos_treinados_falha_antes_de_treinar(run_training, tmp_path):
@@ -45,7 +53,11 @@ def test_modelo_a_exportar_fora_dos_treinados_falha_antes_de_treinar(run_trainin
 def test_run_experiment_grava_os_artefactos_da_api(run_training, tmp_path):
     result = train(run_training, tmp_path)
     assert result.export_model == "LogisticRegression"
-    assert {p.name for p in (tmp_path / "models").iterdir()} == {"model.pkl", "model_meta.json", "neighbourhood_risk.json"}
+    assert {p.name for p in (tmp_path / "models").iterdir()} == {
+        "model.pkl",
+        "model_meta.json",
+        "neighbourhood_risk.json",
+    }
     assert result.meta["threshold"] == result.thresholds["LogisticRegression"]
     assert (tmp_path / "results" / "models_evaluation_results.csv").exists()
     assert result.registry is None  # sem tracker não há registry
@@ -54,6 +66,7 @@ def test_run_experiment_grava_os_artefactos_da_api(run_training, tmp_path):
 def test_run_experiment_regista_no_mlflow_e_promove_so_quando_pedido(run_training, tmp_path):
     pytest.importorskip("mlflow")
     from src.tracking import MlflowTracker
+
     tracker = MlflowTracker(tracking_uri=f"sqlite:///{tmp_path / 'mlflow.db'}")
     client = tracker.mlflow.MlflowClient()
     name = tracker.registered_model

@@ -1,9 +1,10 @@
+from datetime import UTC, date, datetime
+
 from pydantic import BaseModel, Field, field_validator, model_validator
-from typing import Optional
-from datetime import date, datetime, timezone
 
 # O mesmo paciente que vai nos eventos do Kafka: a API e o gerador validam-no da mesma forma
 from noshow_shared.events import PatientData
+
 
 class AppointmentData(BaseModel):
     appointment_day: date
@@ -14,15 +15,16 @@ class AppointmentData(BaseModel):
     @classmethod
     def not_in_the_past(cls, value: date) -> date:
         # Em UTC, tal como os dias de espera no modelo
-        if value < datetime.now(timezone.utc).date():
+        if value < datetime.now(UTC).date():
             raise ValueError("A data da consulta não pode estar no passado")
         return value
+
 
 class NewAppointmentRequest(BaseModel):
     patient_id: int = Field(..., gt=0, le=2**63 - 1)  # BIGINT na BD
     is_new_patient: bool
     # patient_data é opcional porque se o paciente já existir, o Frontend não o envia
-    patient_data: Optional[PatientData] = None
+    patient_data: PatientData | None = None
     appointment_data: AppointmentData
 
     @model_validator(mode="after")
@@ -58,7 +60,7 @@ MAX_ROWS = 500  # o máximo de linhas que uma leitura devolve (e que o audit_log
 class PredictionsQuery(BaseModel):
     start: date
     end: date
-    only_pending: bool = False          # só consultas sem presença registada
+    only_pending: bool = False  # só consultas sem presença registada
     min_probability: float = Field(0.0, ge=0, le=1)
     limit: int = Field(MAX_ROWS, ge=1, le=MAX_ROWS)
 
@@ -74,5 +76,5 @@ class PendingAttendanceQuery(BaseModel):
 
 
 class AuditQuery(BaseModel):
-    patient_id: Optional[int] = Field(None, gt=0, le=2**63 - 1)
+    patient_id: int | None = Field(None, gt=0, le=2**63 - 1)
     limit: int = Field(100, ge=1, le=MAX_ROWS)

@@ -1,9 +1,10 @@
 """Testes da rota POST /api/v1/predict-and-save com um Supabase em memória."""
+
 import importlib.util
 import inspect
 import sys
 import types
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -13,8 +14,17 @@ from helpers import PROJECT_ROOT, function_params, required_columns
 
 USER_ID = "00000000-0000-0000-0000-000000000001"
 TOKEN = "token-da-ana"
-EXISTING_PATIENT = dict(patient_id=7, gender="M", age=40, neighbourhood="CENTRO", scholarship=False,
-                        hipertension=True, diabetes=False, alcoholism=False, handcap=0)
+EXISTING_PATIENT = dict(
+    patient_id=7,
+    gender="M",
+    age=40,
+    neighbourhood="CENTRO",
+    scholarship=False,
+    hipertension=True,
+    diabetes=False,
+    alcoholism=False,
+    handcap=0,
+)
 NEW_PATIENT = {k: v for k, v in EXISTING_PATIENT.items() if k != "patient_id"}
 
 
@@ -33,7 +43,7 @@ def body(patient_id=7, new=False, days_ahead=10, patient_data=None, **appointmen
         "patient_data": patient_data,
         "appointment_data": {
             # A API conta os dias de espera em UTC
-            "appointment_day": (datetime.now(timezone.utc).date() + timedelta(days=days_ahead)).isoformat(),
+            "appointment_day": (datetime.now(UTC).date() + timedelta(days=days_ahead)).isoformat(),
             "sms_received": True,
             **appointment,
         },
@@ -42,15 +52,17 @@ def body(patient_id=7, new=False, days_ahead=10, patient_data=None, **appointmen
 
 @pytest.fixture
 def db():
-    fake = FakeSupabase({
-        "patients": [EXISTING_PATIENT],
-        "appointments": [
-            {"appointment_id": 1, "patient_id": 7, "no_show": True},
-            {"appointment_id": 2, "patient_id": 7, "no_show": False},
-            {"appointment_id": 3, "patient_id": 7, "no_show": None},   # ainda não aconteceu
-            {"appointment_id": 4, "patient_id": 99, "no_show": True},  # outro paciente
-        ],
-    })
+    fake = FakeSupabase(
+        {
+            "patients": [EXISTING_PATIENT],
+            "appointments": [
+                {"appointment_id": 1, "patient_id": 7, "no_show": True},
+                {"appointment_id": 2, "patient_id": 7, "no_show": False},
+                {"appointment_id": 3, "patient_id": 7, "no_show": None},  # ainda não aconteceu
+                {"appointment_id": 4, "patient_id": 99, "no_show": True},  # outro paciente
+            ],
+        }
+    )
     fake.add_staff(TOKEN, USER_ID)
     return fake
 
@@ -84,6 +96,7 @@ def appointments_of(db, patient_id):
 
 
 # ---------------------------------------------------------------- caminho feliz
+
 
 def test_health(client):
     r = client.get("/health")
@@ -147,6 +160,7 @@ def test_created_by_vem_do_token_e_nao_do_pedido(client, db):
 
 # ---------------------------------------------------------------- contrato com a BD e com o modelo
 
+
 def test_inserts_respeitam_as_colunas_obrigatorias_do_schema(client, db, schema_sql):
     post(client, body(patient_id=50, new=True, patient_data=NEW_PATIENT))
     required = required_columns(schema_sql)
@@ -187,8 +201,11 @@ def test_create_app_carrega_o_modelo_do_mlflow_registry(db, monkeypatch, trained
             calls.append(f"{name}@{alias}")
             return types.SimpleNamespace(version="3")
 
-    fake_mlflow = types.SimpleNamespace(set_tracking_uri=lambda uri: calls.append(uri), MlflowClient=FakeClient,
-                                        artifacts=types.SimpleNamespace(download_artifacts=download_artifacts))
+    fake_mlflow = types.SimpleNamespace(
+        set_tracking_uri=lambda uri: calls.append(uri),
+        MlflowClient=FakeClient,
+        artifacts=types.SimpleNamespace(download_artifacts=download_artifacts),
+    )
     monkeypatch.setitem(sys.modules, "mlflow", fake_mlflow)
     monkeypatch.setattr(MLEngine, "_instance", None)
     monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
@@ -209,6 +226,7 @@ def test_create_app_sem_chaves_falha_com_mensagem_clara(monkeypatch, engine):
 
 # ---------------------------------------------------------------- autenticação
 
+
 @pytest.mark.parametrize("token", [None, "token-falso"])
 def test_pedido_sem_sessao_valida_e_recusado(client, db, token):
     r = post(client, body(), token=token)
@@ -217,6 +235,7 @@ def test_pedido_sem_sessao_valida_e_recusado(client, db, token):
 
 
 # ---------------------------------------------------------------- pedidos inválidos
+
 
 def test_paciente_inexistente_da_404(client, db):
     r = post(client, body(patient_id=12345))
@@ -237,13 +256,20 @@ def test_paciente_criado_entretanto_por_outro_pedido_da_409(client, db):
     assert r.status_code == 409 and r.get_json()["error"] == "Já existe um paciente com esse número"
 
 
-@pytest.mark.parametrize("payload,content_type", [
-    ("isto não é json", "text/plain"),
-    ("[1, 2, 3]", "application/json"),
-])
+@pytest.mark.parametrize(
+    "payload,content_type",
+    [
+        ("isto não é json", "text/plain"),
+        ("[1, 2, 3]", "application/json"),
+    ],
+)
 def test_corpo_que_nao_e_objeto_json_da_400(client, payload, content_type):
-    r = client.post("/api/v1/predict-and-save", data=payload, content_type=content_type,
-                    headers={"Authorization": f"Bearer {TOKEN}"})
+    r = client.post(
+        "/api/v1/predict-and-save",
+        data=payload,
+        content_type=content_type,
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    )
     assert r.status_code == 400
 
 
@@ -265,6 +291,7 @@ def test_consulta_no_passado_e_rejeitada(client, db):
 
 
 # ---------------------------------------------------------------- erros internos e transações
+
 
 def test_erros_internos_nao_sao_expostos(client, engine):
     engine.error = RuntimeError("postgresql://user:password@host/db")
@@ -290,10 +317,11 @@ def test_falha_ao_gravar_a_previsao_desfaz_paciente_e_consulta(client, db):
 
 # ---------------------------------------------------------------- eventos no Kafka
 
+
 def test_consulta_criada_publica_o_evento_da_marcacao(client, events):
     data = post(client, body()).get_json()
     [(topic, key, event)] = events.published
-    assert (topic, key) == ("appointments", "0")          # chave = hospital: os eventos dele ficam por ordem
+    assert (topic, key) == ("appointments", "0")  # chave = hospital: os eventos dele ficam por ordem
     assert event.source == "app" and event.hospital_id == 0
     assert (event.appointment_id, event.patient_id) == (data["appointment_id"], 7)
     assert (event.probability, event.predicted_no_show) == (0.42, False)
@@ -316,12 +344,15 @@ def test_hospital_id_vem_do_ambiente(db, engine, events, monkeypatch):
     assert (key, event.hospital_id) == ("3", 3)
 
 
-@pytest.mark.parametrize("make_request", [
-    lambda c: post(c, body(patient_id=12345)),                                   # 404
-    lambda c: post(c, body(new=True, patient_data=NEW_PATIENT)),                 # 409
-    lambda c: post(c, {"patient_id": 7}),                                        # 400
-    lambda c: post(c, body(), token="token-errado"),                             # 401
-])
+@pytest.mark.parametrize(
+    "make_request",
+    [
+        lambda c: post(c, body(patient_id=12345)),  # 404
+        lambda c: post(c, body(new=True, patient_data=NEW_PATIENT)),  # 409
+        lambda c: post(c, {"patient_id": 7}),  # 400
+        lambda c: post(c, body(), token="token-errado"),  # 401
+    ],
+)
 def test_pedidos_recusados_nao_publicam_eventos(client, events, make_request):
     assert make_request(client).status_code >= 400
     assert events.published == []

@@ -1,6 +1,7 @@
-import streamlit as st
-import pandas as pd
 from datetime import date
+
+import pandas as pd
+import streamlit as st
 
 from api_client import BackendError
 from roles import FRONT_DESK
@@ -16,8 +17,10 @@ if st.session_state.get("user_role") not in FRONT_DESK:
     st.warning("Só a receção e os administradores podem registar presenças.")
     st.stop()
 
-st.caption("Marca os pacientes que faltaram; os restantes ficam registados como presentes. "
-           "Estes registos alimentam o histórico dos pacientes e o risco dos bairros usados nas previsões.")
+st.caption(
+    "Marca os pacientes que faltaram; os restantes ficam registados como presentes. "
+    "Estes registos alimentam o histórico dos pacientes e o risco dos bairros usados nas previsões."
+)
 
 # Mensagem do último registo (sobrevive ao st.rerun)
 saved = st.session_state.pop("attendance_saved", None)
@@ -61,7 +64,10 @@ edited = st.data_editor(
     },
 )
 
-no_shows = {int(appointment_id): bool(no_show) for appointment_id, no_show in zip(edited["appointment_id"], edited["no_show"], strict=True)}
+no_shows = {
+    int(appointment_id): bool(no_show)
+    for appointment_id, no_show in zip(edited["appointment_id"], edited["no_show"], strict=True)
+}
 missed = sum(no_shows.values())
 if st.button(f"Guardar ({len(no_shows) - missed} presenças, {missed} faltas)", type="primary", key="save_attendance"):
     try:
