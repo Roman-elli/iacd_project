@@ -3,6 +3,7 @@
 | Ficheiro | O que faz |
 |---|---|
 | [medir_latencia.py](medir_latencia.py) | Mede a latência e os erros de `POST /api/v1/predict-and-save` (NFR-01, NFR-02 e NFR-06) |
+| [nfr03_features.py](nfr03_features.py) | Mede a NFR-03 nos dados reais: o treino e a API calculam as mesmas features e dão a mesma pontuação |
 | [limpar_medicao.sql](limpar_medicao.sql) | Apaga os pacientes que as medições criaram, com as consultas e as previsões |
 
 ## Como mede
@@ -81,3 +82,26 @@ O CSV mostra quais pedidos falharam e quando, pela coluna `instante_utc`.
   NFRs do workbook.
 - O `audit_log` guarda uma linha `create_appointment` por pedido, com o `request_id` `medir-...`. Não se apaga,
   porque só cresce.
+
+## NFR-03: as mesmas features no treino e na API
+
+`nfr03_features.py` corre no teu PC, não no cluster, com o ambiente do `tests/requirements.txt` e o pacote `shared`
+instalados (`pip install -e shared`). Usa 1000 consultas dos dias de teste do dataset (1 a 8 de junho de 2016,
+escolhidas com a seed 42) e compara, por consulta:
+
+- as features do **treino** (`engineer_features`, sobre o dataset todo) com as da **API** (`build_features` e
+  `MLEngine.get_neighbourhood_risk`, como o backend os chama). Para a API, o histórico do paciente e as estatísticas
+  dos bairros são recalculados só com as consultas que a BD já teria no momento da marcação (dia da consulta
+  anterior ao da marcação);
+- a pontuação das duas com o mesmo `model.pkl`.
+
+```bash
+python scripts/nfr03_features.py --models-dir mlops/results/models    # --n 1000 --seed 42
+```
+
+Imprime o número de consultas, as consultas com alguma feature diferente (e quais), a diferença máxima de pontuação e
+se cumpre o critério (0 consultas diferentes e diferença < 1e-9). Sai com 1 se não cumprir. No macOS, o LightGBM precisa
+da libomp (`brew install libomp`).
+
+Quando a BD ainda não tem nenhum resultado registado (arranque a frio), o treino usa a taxa global do dataset para todos
+os bairros e a API usa o `neighbourhood_risk.json` do treino. O script conta à parte estas consultas.
