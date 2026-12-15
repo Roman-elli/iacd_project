@@ -125,8 +125,8 @@ A UI do Spark está no driver enquanto o job corre: `kubectl port-forward -n no-
 - [tests/spark/test_event_metrics.py](../tests/spark/test_event_metrics.py) e
   [tests/spark/test_daily_predictions.py](../tests/spark/test_daily_predictions.py): os jobs com um Spark local e
   dados em memória. O segundo compara cada pontuação com a do backend (`MLEngine` + `build_features`) para os mesmos
-  dados. Precisam do Java e do PySpark, por isso fora da imagem fazem skip. Para os correr dentro da imagem, a
-  partir da raiz:
+  dados. Precisam do Java e do PySpark, por isso fora da imagem fazem skip. No CI correm no job `testes-spark`. Para os
+  correr dentro da imagem, a partir da raiz (com um modelo em `mlops/results/models`):
 
 ```bash
 docker run --rm --user 0 -v "$PWD:/repo" -w /repo --entrypoint sh noshow-spark:0.2 \

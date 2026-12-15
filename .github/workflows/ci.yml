@@ -3,9 +3,9 @@
 #   lint        ruff (erros, imports, sintaxe antiga, bugs prováveis) e black (formatação)
 #   testes      pytest com cobertura (resumo na página da execução)
 #   kubernetes  os manifestos montam-se com o kustomize e são válidos para a API do Kubernetes
+#   testes-spark  os testes dos jobs Spark, dentro da imagem do Spark (no job testes fazem skip: precisam do
+#                 PySpark, do Java e de um modelo treinado)
 #   docker      as 6 imagens constroem (sem publicar)
-# Os testes dos jobs Spark fazem skip aqui (precisam do PySpark, do Java e do modelo treinado):
-# correm dentro da imagem do Spark, ver spark/README.md.
 name: CI
 
 on:
@@ -71,6 +71,45 @@ jobs:
       - name: Cobertura no resumo da execução
         if: always()
         run: python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY" || true
+
+  testes-spark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            mlops/requirements.txt
+            shared/pyproject.toml
+
+      # Os testes carregam o modelo de mlops/results/models, que não está no git: um treino mínimo (~10 s)
+      - name: Treinar um modelo mínimo
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r mlops/requirements.txt ./shared
+          cd mlops && python -m src.run_training --models LightGBM --n-trials 2 --no-mlflow
+
+      - uses: docker/setup-buildx-action@v3
+      # A mesma cache do job docker (matriz spark), por isso só reconstrói o que mudou
+      - name: Imagem do Spark
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: spark/Dockerfile
+          load: true
+          tags: noshow-spark:ci
+          cache-from: type=gha,scope=spark
+
+      # O comando do spark/README.md. Falha se algum teste fizer skip (por exemplo, sem o modelo)
+      - name: pytest dentro da imagem do Spark
+        run: |
+          docker run --rm --user 0 -v "$PWD:/repo" -w /repo --entrypoint sh noshow-spark:ci \
+            -c "pip install -q pytest && python -m pytest --noconftest -p no:cacheprovider -rs \
+                tests/spark/test_event_metrics.py tests/spark/test_daily_predictions.py" | tee spark-tests.log
+          if grep -q "skipped" spark-tests.log; then echo "::error::Há testes do Spark com skip"; exit 1; fi
 
   kubernetes:
     runs-on: ubuntu-latest
