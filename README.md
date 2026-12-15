@@ -370,8 +370,8 @@ Os testes não usam o Supabase real (é substituído por um fake em memória) ne
 
 ### CI e qualidade do código
 
-O GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) corre em cada pull request e em cada push para
-o `main`:
+O GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) corre em cada push, em
+qualquer branch (o PR mostra o resultado do último commit):
 
 | Job | O que verifica |
 |---|---|

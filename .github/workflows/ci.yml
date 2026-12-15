@@ -1,4 +1,5 @@
-# CI: corre em cada pull request e em cada push para o main.
+# CI: corre em cada push, em qualquer branch (o PR mostra o resultado do último commit),
+# e à mão no separador Actions.
 #   lint        ruff (erros, imports, sintaxe antiga, bugs prováveis) e black (formatação)
 #   testes      pytest com cobertura (resumo na página da execução)
 #   kubernetes  os manifestos montam-se com o kustomize e são válidos para a API do Kubernetes
@@ -8,9 +9,8 @@
 name: CI
 
 on:
-  pull_request:
   push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
