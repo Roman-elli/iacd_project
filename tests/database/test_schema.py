@@ -457,6 +457,24 @@ def test_o_backend_le_e_escreve_na_auditoria(db):
         assert db.execute("SELECT count(*) FROM audit_log WHERE 7 = ANY(patient_ids)").fetchone()[0] == 1
 
 
+def test_ler_um_paciente_e_uma_acao_valida(db):
+    db.execute("INSERT INTO audit_log (user_id, action, patient_ids) VALUES (%s, 'view_patient', '{7}')", [USER_ID])
+    assert db.execute("SELECT count(*) FROM audit_log WHERE action = 'view_patient'").fetchone()[0] == 1
+
+
+def test_correr_o_schema_de_novo_acrescenta_as_acoes_novas(database_factory):
+    """Um audit_log criado com a lista antiga (sem view_patient) aceita a ação depois de se correr o schema.sql."""
+    uri = database_factory()
+    schema = (PROJECT_ROOT / "database" / "schema.sql").read_text(encoding="utf-8")
+    with psycopg.connect(uri, autocommit=True) as conn:
+        conn.execute("ALTER TABLE audit_log DROP CONSTRAINT audit_log_action_check")
+        conn.execute("ALTER TABLE audit_log ADD CONSTRAINT audit_log_action_check CHECK (action IN ('view_audit'))")
+        with pytest.raises(errors.CheckViolation):
+            conn.execute("INSERT INTO audit_log (user_id, action) VALUES (%s, 'view_patient')", [USER_ID])
+        conn.execute(schema)
+        conn.execute("INSERT INTO audit_log (user_id, action) VALUES (%s, 'view_patient')", [USER_ID])
+
+
 def test_acao_desconhecida_e_recusada(db):
     with pytest.raises(errors.CheckViolation), db.transaction():
         db.execute("INSERT INTO audit_log (user_id, action) VALUES (%s, 'apagar_tudo')", [USER_ID])

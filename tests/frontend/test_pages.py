@@ -22,10 +22,17 @@ USER_ID = "00000000-0000-0000-0000-000000000001"
 class RecordingApi:
     """Substitui o APIClient na página Nova consulta: guarda as chamadas e devolve uma previsão."""
 
-    def __init__(self, probability=0.3, error=None):
+    def __init__(self, probability=0.3, error=None, patients=None):
         self.calls = []
         self.probability = probability
         self.error = error
+        self.patients = patients or {}
+
+    def get_patient(self, patient_id):
+        self.calls.append(dict(get_patient=patient_id))
+        if patient_id not in self.patients:
+            raise BackendError("Paciente não encontrado", 404)
+        return self.patients[patient_id]
 
     def create_appointment(self, patient_id, appointment_day, sms_received, patient_data=None):
         self.calls.append(
@@ -119,6 +126,44 @@ def test_nova_consulta_paciente_novo_com_espacos_no_numero():
     api = RecordingApi()
     submit_new_appointment(page("pages/nova_consulta.py", api), " 123 ", neighbourhood="CENTRO")
     assert api.calls[0]["patient_id"] == 123
+
+
+def test_nova_consulta_com_erro_mantem_os_campos():
+    """Melhoria 14: um 409 (ou 400) não apaga o que se escreveu."""
+    error = BackendError("Já existe um paciente com esse número", 409)
+    at = submit_new_appointment(
+        page("pages/nova_consulta.py", RecordingApi(error=error)), "123", neighbourhood="CENTRO"
+    )
+    assert at.error[0].value.startswith("Já existe")
+    assert (at.text_input[0].value, at.text_input[1].value) == ("123", "CENTRO")
+
+
+def test_nova_consulta_criada_limpa_o_formulario():
+    at = submit_new_appointment(page("pages/nova_consulta.py", RecordingApi()), "123")
+    assert at.success[0].value == "Consulta n.º 1001 criada."
+    assert at.text_input[0].value == ""
+
+
+def test_verificar_paciente_mostra_o_resumo_sem_marcar():
+    """Melhoria 10: confirmar de quem é o número antes de marcar."""
+    api = RecordingApi(patients={123: {"patient_id": 123, "gender": "F", "age": 30, "neighbourhood": "CENTRO"}})
+    at = page("pages/nova_consulta.py", api)
+    at.text_input[0].input("123")
+    at.button[1].click().run()
+    assert at.info[0].value == "Paciente n.º 123: F, 30 anos, CENTRO."
+    assert api.calls == [{"get_patient": 123}]
+    assert at.text_input[0].value == "123"
+
+    at.text_input[0].input("124")
+    at.button[1].click().run()
+    assert at.error[0].value == "Paciente não encontrado."
+
+
+def test_paciente_novo_nao_tem_botao_verificar():
+    at = page("pages/nova_consulta.py", RecordingApi())
+    assert [b.label for b in at.button] == ["Criar consulta", "Verificar paciente"]
+    at.toggle[0].set_value(True).run()
+    assert [b.label for b in at.button] == ["Criar consulta"]
 
 
 # ---------------------------------------------------------------- Registar presença

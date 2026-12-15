@@ -19,7 +19,7 @@ except BackendError as e:
 col1, col2, col3 = st.columns([2, 2, 1])
 period = col1.date_input("Período", value=(first_day, last_day))
 min_prob = col2.slider("Pontuação de risco mínima", 0.0, 1.0, 0.0, 0.05)
-only_pending = col3.checkbox("Só consultas futuras")
+only_pending = col3.checkbox("Só consultas por registar")
 
 if len(period) != 2:
     st.info("Escolhe a data de fim do período.")

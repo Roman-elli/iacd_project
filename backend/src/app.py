@@ -9,6 +9,7 @@ load_dotenv()
 from api.v1_appointments import appointments_bp
 from api.v1_attendance import attendance_bp
 from api.v1_audit import audit_bp
+from api.v1_patients import patients_bp
 from api.v1_predictions import predictions_bp
 from core.events import create_publisher
 from core.ml_engine import MLEngine
@@ -65,6 +66,7 @@ def create_app(db: Client | None = None, events=None):
     app.register_blueprint(attendance_bp, url_prefix="/api/v1")
     app.register_blueprint(predictions_bp, url_prefix="/api/v1")
     app.register_blueprint(audit_bp, url_prefix="/api/v1")
+    app.register_blueprint(patients_bp, url_prefix="/api/v1")
 
     model_info = {"name": ml.model_name, "trained_at": ml.trained_at, "threshold": ml.threshold, **model_source}
     database = DatabaseCheck(db)
