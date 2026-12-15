@@ -1,7 +1,9 @@
 """Gerador de consultas: reproduz o dataset real no Kafka como se viesse de outros hospitais.
 
 Cada linha do CSV passa a ser uma marcação publicada agora no tópico appointments (source="generator", hospital
-1..N), com a mesma antecedência entre marcação e consulta que tinha em 2016. O resultado real da linha (falta ou
+1..N), com a mesma antecedência entre marcação e consulta que tinha em 2016. A marcação fica datada no instante mais
+recente com o dia da semana e a hora da original (nos últimos 7 dias): assim a hora e os dias da semana seguem a
+distribuição do treino, e o drift (PSI) do job de métricas não acusa uma mudança que não existe (issue #39). O resultado real da linha (falta ou
 presença) sai no tópico appointment-outcomes quando a consulta "acontece": com o tempo comprimido, cada dia de
 antecedência dura --seconds-per-day segundos. As linhas saem por ordem aleatória; acabado o CSV, recomeça.
 
@@ -41,6 +43,17 @@ REPO_DATASET = Path(__file__).resolve().parent.parent.parent / "mlops" / "assets
 ID_OFFSET = 10**16
 
 
+def scheduled_at_for(now: datetime, weekday: int, time_of_day) -> datetime:
+    """
+    O instante mais recente, até now, com este dia da semana (0 = segunda) e esta hora (UTC, como no dataset).
+    Fica nos últimos 7 dias e nunca no futuro: o job de métricas só usa no histórico os resultados conhecidos antes
+    da marcação.
+    """
+    days_back = (now.weekday() - weekday) % 7
+    at = datetime.combine(now.date() - timedelta(days=days_back), time_of_day, tzinfo=UTC)
+    return at if at <= now else at - timedelta(days=7)
+
+
 def load_dataset(path) -> list:
     """Linhas do CSV prontas a publicar. Tira as que os eventos (e o treino) não aceitam."""
     df = pd.read_csv(path)
@@ -73,6 +86,8 @@ def load_dataset(path) -> list:
             "handcap": df["Handcap"],
             "sms_received": df["SMS_received"].astype(bool),
             "lead_days": lead_days,
+            "scheduled_weekday": scheduled.dt.weekday,
+            "scheduled_time": scheduled.dt.time,
             "no_show": df["No-show"] == "Yes",
         }
     )[valid]
@@ -133,7 +148,7 @@ class Replayer:
         hospital_id = int(self._rng.integers(1, self._hospitals + 1))
         appointment_id = hospital_id * ID_OFFSET + self._id_base + self._seq
         self._seq += 1
-        now = self._now()
+        scheduled_at = scheduled_at_for(self._now(), row.scheduled_weekday, row.scheduled_time)
         event = AppointmentScheduled(
             source="generator",
             hospital_id=hospital_id,
@@ -149,8 +164,8 @@ class Replayer:
                 alcoholism=row.alcoholism,
                 handcap=row.handcap,
             ),
-            scheduled_at=now,
-            appointment_day=now.date() + timedelta(days=row.lead_days),
+            scheduled_at=scheduled_at,
+            appointment_day=scheduled_at.date() + timedelta(days=row.lead_days),
             sms_received=row.sms_received,
         )
         self._publish(TOPIC_APPOINTMENTS, str(hospital_id), event)
