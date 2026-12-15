@@ -500,13 +500,13 @@ de um registo) e o `request_id`, o mesmo da linha de log do backend.
 | `create_appointment` | Marcação | Na mesma transação da consulta (NFR-04) |
 | `register_attendance` | Registo de presenças (só se gravou alguma) | Na mesma transação das presenças |
 | `view_predictions` | Página Previsões: as linhas mostradas (até 500) | Antes de devolver os dados |
-| `view_pending_attendance` | Página Registar presença: as consultas do dia | Antes de devolver os dados |
+| `view_pending_attendance` | Página Registar presença: as consultas do dia (ao abrir, mudar de dia, Atualizar ou gravar) | Antes de devolver os dados |
 | `view_audit` | Página Auditoria | Antes de devolver os dados |
 
 - Só cresce: nem o backend (`service_role`) pode alterar ou apagar linhas; só o dono das tabelas, no SQL Editor.
 - Não tem chaves estrangeiras: o registo fica mesmo que o paciente, a consulta ou o perfil sejam apagados.
 - O Streamlit volta a correr a página a cada mudança de filtro, por isso cada mudança é uma leitura nova e um registo
-  novo.
+  novo. Em Registar presença, a lista do dia fica guardada na sessão: marcar faltas na tabela não volta a pedi-la.
 - O admin vê-o na página Auditoria, com filtro por paciente. No SQL Editor:
   `SELECT * FROM audit_log WHERE 7 = ANY(patient_ids) ORDER BY created_at DESC;` (usa o índice GIN).
 

@@ -28,8 +28,15 @@ if saved is not None:
         st.warning(f"{total - saved_count} não foram gravadas: só é possível registar consultas que já aconteceram.")
 
 day = st.date_input("Dia das consultas", value=date.today(), max_value=date.today())
+# Cada clique na tabela volta a correr a página, e cada leitura no backend fica no audit_log. A lista do dia fica
+# guardada na sessão: só se pede outra vez ao mudar de dia, ao carregar em Atualizar ou depois de gravar.
+if st.button("Atualizar lista", key="refresh_attendance"):
+    st.session_state.pop("pending_attendance", None)
 try:
-    rows = api.get_pending_attendance(day)
+    cached = st.session_state.get("pending_attendance")
+    if cached is None or cached[0] != day:
+        st.session_state.pending_attendance = cached = (day, api.get_pending_attendance(day))
+    rows = cached[1]
 except BackendError as e:
     st.error(e.message)
     st.stop()
@@ -56,11 +63,12 @@ edited = st.data_editor(
 
 no_shows = {int(appointment_id): bool(no_show) for appointment_id, no_show in zip(edited["appointment_id"], edited["no_show"])}
 missed = sum(no_shows.values())
-if st.button(f"Guardar ({len(no_shows) - missed} presenças, {missed} faltas)", type="primary"):
+if st.button(f"Guardar ({len(no_shows) - missed} presenças, {missed} faltas)", type="primary", key="save_attendance"):
     try:
         with st.spinner("A guardar..."):
             st.session_state.attendance_saved = (api.register_attendance(no_shows), len(no_shows))
     except BackendError as e:
         st.error(e.message)
         st.stop()
+    st.session_state.pop("pending_attendance", None)  # as gravadas saem da lista
     st.rerun()
