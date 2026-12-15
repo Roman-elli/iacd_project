@@ -43,3 +43,9 @@ e o backend (pedido de 250m, limite de 1 CPU) continua a ter CPU.
 - Conta de medição com o papel `receptionist`.
 - Pacientes em blocos diferentes do intervalo de medição (`PRIMEIRO_PACIENTE` 9000…, 9001…, 9003…), apagados no fim
   com `scripts/limpar_medicao.sql`.
+
+## FR-01: previsões atualizadas pelo job diário
+
+Corrida real do `spark-daily-predictions` no cluster a 15/12 às 22:11 UTC (#41): 2 consultas futuras pontuadas com o
+`LightGBM_20261215`. Na página Previsões ([fr01_previsoes.png](fr01_previsoes.png)), a consulta de 14/01/2027 passa de
+0,67 (na marcação, `LightGBM_20261027`) para 0,69, atualizada a 15/12/2026 22:13.
