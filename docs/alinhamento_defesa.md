@@ -108,10 +108,10 @@ Guião da apresentação: [guiao_defesa.md](guiao_defesa.md).
 | I-01 | Utilizador → Frontend | HTTPS | Páginas Streamlit | Implementado |
 | I-02 | Frontend → Supabase Auth | HTTPS | Email/password → JWT | Implementado |
 | I-03 | Frontend → Backend | HTTP/JSON + JWT | `POST /api/v1/predict-and-save` | Implementado |
-| I-04 | Frontend → Supabase | HTTPS + chave pública + RLS | Lista de previsões; `UPDATE no_show` | Implementado (a substituir pela I-07) |
+| I-04 | Frontend → Supabase | HTTPS + chave pública + RLS | Só o perfil do próprio utilizador, no login | Implementado (15/12: as leituras passaram para a I-07) |
 | I-05 | Backend → Supabase | HTTPS + chave secreta | Paciente, histórico, bairro; RPC transacional | Implementado |
 | I-06 | Treino → Backend | Ficheiros | `model.pkl`, `model_meta.json`, `neighbourhood_risk.json` | Implementado |
-| I-07 | Frontend → Backend | HTTP/JSON + JWT | `GET /predictions`, `PATCH /attendance`, com auditoria | Planeado |
+| I-07 | Frontend → Backend | HTTP/JSON + JWT | `GET /predictions`, `GET /attendance/pending`, `POST /attendance`, `GET /audit`, com `audit_log` | Implementado (15/12) |
 | I-08 | Batch → Supabase | HTTPS + chave secreta | Novas previsões das consultas futuras | Planeado |
 | I-09 | Monitorização → Supabase | HTTPS + chave secreta | Previsões + presenças → métricas | Planeado |
 | I-10 | Retreino → Artefactos | Ficheiros por versão | Modelo novo, se for melhor | Planeado |

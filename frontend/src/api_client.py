@@ -16,9 +16,10 @@ class BackendError(Exception):
 
 class APIClient:
     """
-    Leituras: Supabase com a publishable key (o RLS limita o que se pode fazer).
-    Escritas: backend. Criar consultas (valida, calcula a previsão e grava tudo numa transação) e registar
-    presenças (grava e publica o resultado no Kafka).
+    Supabase (publishable key): só o login e o perfil do próprio utilizador.
+    Backend (com o token da sessão): tudo o resto. As leituras ficam no audit_log; as escritas são criar
+    consultas (valida, calcula a previsão e grava tudo numa transação) e registar presenças (grava e publica o
+    resultado no Kafka).
     """
     def __init__(self, http: httpx.Client | None = None):
         url = os.environ.get("SUPABASE_URL")
@@ -40,40 +41,27 @@ class APIClient:
         return self.db.table("profiles").select("name, role").eq("id", user_id).execute().data
         
     def get_date_bounds(self) -> Tuple[date, date]:
-        first = self.db.table("appointments").select("appointment_day").order("appointment_day").limit(1).execute().data
-        last = self.db.table("appointments").select("appointment_day").order("appointment_day", desc=True).limit(1).execute().data
-        
-        if not first:
+        """Primeiro e último dia com consultas (GET /api/v1/appointments/date-range); hoje se não houver."""
+        bounds = self._request("GET", "/api/v1/appointments/date-range")
+        if not bounds["first"]:
             return date.today(), date.today()
-        return date.fromisoformat(first[0]["appointment_day"]), date.fromisoformat(last[0]["appointment_day"])
-        
-    def _overview(self, start_date: str, end_date: str, only_pending: bool, columns: str = "*", **select_options):
-        query = (
-            self.db.table("appointment_overview")
-            .select(columns, **select_options)
-            .gte("appointment_day", start_date)
-            .lte("appointment_day", end_date)
-        )
-        if only_pending:
-            query = query.is_("no_show", "null")
-        return query
+        return date.fromisoformat(bounds["first"]), date.fromisoformat(bounds["last"])
 
-    def get_predictions(self, start_date: str, end_date: str, only_pending: bool):
-        return self._overview(start_date, end_date, only_pending)
-
-    def get_prediction_counts(self, start_date: str, end_date: str, only_pending: bool) -> dict:
+    def get_predictions(self, start: date, end: date, only_pending: bool, min_probability: float = 0.0,
+                        limit: int = 500) -> dict:
         """
-        Contagens feitas na BD (count='exact', head=True): não descarrega as linhas.
-        Risco alto = predicted_no_show, a decisão gravada pelo backend com o threshold do modelo (model_meta.json).
+        GET /api/v1/predictions: {"counts": {"total", "predicted", "high_risk"}, "rows": [...]}. As contagens são
+        do período inteiro; as linhas vêm da pontuação mais alta para a mais baixa, até limit.
+        Risco alto = predicted_no_show, a decisão gravada pelo backend com o threshold do modelo.
         """
-        def count():
-            return self._overview(start_date, end_date, only_pending, "appointment_id", count="exact", head=True)
+        params = {"start": start.isoformat(), "end": end.isoformat(), "only_pending": str(only_pending).lower(),
+                  "min_probability": min_probability, "limit": limit}
+        return self._request("GET", "/api/v1/predictions", params=params)
 
-        return {
-            "total": count().execute().count or 0,
-            "predicted": count().not_.is_("probability", "null").execute().count or 0,
-            "high_risk": count().eq("predicted_no_show", True).execute().count or 0,
-        }
+    def get_audit(self, patient_id: int | None = None, limit: int = 100) -> list[dict]:
+        """GET /api/v1/audit (só admin): últimos registos do audit_log, só os de um paciente se dado."""
+        params = {"limit": limit} | ({"patient_id": patient_id} if patient_id is not None else {})
+        return self._request("GET", "/api/v1/audit", params=params)["rows"]
 
     def create_appointment(self, patient_id: int, appointment_day: date, sms_received: bool,
                            patient_data: dict | None = None) -> dict:
@@ -87,16 +75,18 @@ class APIClient:
             "patient_data": patient_data,
             "appointment_data": {"appointment_day": appointment_day.isoformat(), "sms_received": sms_received},
         }
-        return self._post("/api/v1/predict-and-save", payload, expected_status=201)
+        return self._request("POST", "/api/v1/predict-and-save", json=payload, expected_status=201)
 
-    def _post(self, path: str, payload: dict, expected_status: int) -> dict:
-        """POST autenticado ao backend com o token da sessão. Em caso de erro lança BackendError."""
+    def _request(self, method: str, path: str, *, json: dict | None = None, params: dict | None = None,
+                 expected_status: int = 200) -> dict:
+        """Pedido autenticado ao backend com o token da sessão. Em caso de erro lança BackendError."""
         # get_session() renova o token se tiver expirado
         session = self.db.auth.get_session()
         if session is None:
             raise BackendError("A sessão expirou. Volta a entrar.", 401)
         try:
-            res = self.http.post(path, json=payload, headers={"Authorization": f"Bearer {session.access_token}"})
+            res = self.http.request(method, path, json=json, params=params,
+                                    headers={"Authorization": f"Bearer {session.access_token}"})
         except httpx.HTTPError:
             raise BackendError("Não foi possível contactar o serviço de previsões. Tenta novamente mais tarde.")
 
@@ -116,18 +106,9 @@ class APIClient:
         details = "; ".join(d["msg"] for d in body.get("details", []) if "msg" in d)
         return f"{message}: {details}" if details else message
 
-    def get_pending_attendance(self, day: date, limit: int = 500) -> list[dict]:
-        """Consultas de um dia que ainda não têm presença/falta registada."""
-        return (
-            self.db.table("appointment_overview")
-            .select("appointment_id, patient_id, gender, age, neighbourhood, probability")
-            .eq("appointment_day", day.isoformat())
-            .is_("no_show", "null")
-            .order("patient_id")
-            .limit(limit)
-            .execute()
-            .data
-        )
+    def get_pending_attendance(self, day: date) -> list[dict]:
+        """Consultas de um dia sem presença registada, uma por consulta (GET /api/v1/attendance/pending)."""
+        return self._request("GET", "/api/v1/attendance/pending", params={"day": day.isoformat()})["rows"]
 
     def register_attendance(self, no_shows: dict[int, bool]) -> int:
         """
@@ -137,4 +118,4 @@ class APIClient:
         """
         payload = {"outcomes": [{"appointment_id": int(appointment_id), "no_show": bool(no_show)}
                                 for appointment_id, no_show in no_shows.items()]}
-        return self._post("/api/v1/attendance", payload, expected_status=200)["saved"]
+        return self._request("POST", "/api/v1/attendance", json=payload)["saved"]

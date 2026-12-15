@@ -76,16 +76,32 @@ def db(schema_uri):
             yield conn
 
 
-def call(conn, patient_id=7, patient=None, probability=0.42, day="2030-01-15"):
+def call(conn, patient_id=7, patient=None, probability=0.42, day="2030-01-15", request_id="req-1"):
     """Chama a função com argumentos nomeados, como o PostgREST faz em db.rpc(...)."""
     return conn.execute(
         f"""SELECT {FUNCTION}(
                 p_patient_id => %s::bigint, p_patient => %s::jsonb, p_scheduled_at => now(),
                 p_appointment_day => %s::date, p_sms_received => true, p_created_by => %s::uuid,
-                p_model_name => 'LightGBM_20261026', p_probability => %s::real, p_predicted_no_show => %s)""",
+                p_model_name => 'LightGBM_20261026', p_probability => %s::real, p_predicted_no_show => %s,
+                p_request_id => %s)""",
         [patient_id, psycopg.types.json.Jsonb(patient) if patient else None, day, USER_ID,
-         probability, probability >= 0.5],
+         probability, probability >= 0.5, request_id],
     ).fetchone()[0]
+
+
+def record_attendance(conn, outcomes: dict, today="2016-05-01", request_id="req-2"):
+    """Chama record_attendance como o backend: {appointment_id: no_show}. Devolve [(appointment_id, no_show)]."""
+    payload = [{"appointment_id": i, "no_show": v} for i, v in outcomes.items()]
+    return conn.execute(
+        "SELECT * FROM record_attendance(p_outcomes => %s::jsonb, p_today => %s::date, "
+        "p_user_id => %s::uuid, p_request_id => %s)",
+        [psycopg.types.json.Jsonb(payload), today, USER_ID, request_id],
+    ).fetchall()
+
+
+def audit_rows(conn):
+    return conn.execute("SELECT user_id::text, action, appointment_ids, patient_ids, details, request_id "
+                        "FROM audit_log ORDER BY audit_id").fetchall()
 
 
 def count(conn, table):
@@ -136,6 +152,19 @@ def test_funcao_cria_paciente_novo(db):
     assert row == ("F", 30, "CENTRO", True)
 
 
+def test_funcao_regista_a_marcacao_no_audit_log(db):
+    appointment_id = call(db, patient_id=50, patient=PATIENT, request_id="abc123")
+    assert audit_rows(db) == [(USER_ID, "create_appointment", [appointment_id], [50], {"new_patient": True}, "abc123")]
+
+
+def test_funcao_aceita_a_chamada_sem_request_id(db):
+    """Um backend anterior ao p_request_id continua a funcionar durante a atualização."""
+    db.execute(f"""SELECT {FUNCTION}(p_patient_id => 7, p_patient => NULL, p_scheduled_at => now(),
+                   p_appointment_day => '2030-01-15', p_sms_received => true, p_created_by => %s::uuid,
+                   p_model_name => 'm', p_probability => 0.1, p_predicted_no_show => false)""", [USER_ID])
+    assert audit_rows(db)[0][5] is None
+
+
 def test_paciente_duplicado_nao_deixa_nada_a_meio(db):
     before = count(db, "appointments")
     with pytest.raises(errors.UniqueViolation), db.transaction():
@@ -147,7 +176,7 @@ def test_erro_na_previsao_desfaz_paciente_e_consulta(db):
     with pytest.raises(errors.CheckViolation), db.transaction():
         call(db, patient_id=51, patient=PATIENT, probability=1.5)
     assert db.execute("SELECT count(*) FROM patients WHERE patient_id = 51").fetchone()[0] == 0
-    assert count(db, "predictions") == 0 and count(db, "appointments") == 0
+    assert count(db, "predictions") == 0 and count(db, "appointments") == 0 and count(db, "audit_log") == 0
 
 
 def test_so_o_service_role_pode_chamar_a_funcao(db):
@@ -207,60 +236,120 @@ def test_frontend_nao_insere_diretamente(db, sql):
         db.execute(sql)
 
 
-# ---------------------------------------------------------------- RLS: só funcionários leem
-
-READ_TABLES = ["patients", "appointments", "predictions", "appointment_overview"]
-OUTSIDER_ID = str(uuid.uuid4())
-
+# ---------------------------------------------------------------- record_attendance
 
 @pytest.fixture
-def with_data(db):
-    """Uma consulta com previsão (do paciente 7) e uma conta do Supabase Auth sem linha em profiles."""
-    call(db)
-    db.execute("INSERT INTO auth.users (id) VALUES (%s)", [OUTSIDER_ID])
+def past_and_future(db):
+    db.execute("INSERT INTO patients (patient_id, gender, age, neighbourhood) VALUES (8, 'F', 20, 'CENTRO')")
+    db.execute("""INSERT INTO appointments (appointment_id, patient_id, scheduled_at, appointment_day) VALUES
+                  (901, 7, '2016-04-01', '2016-04-29'), (902, 8, '2016-04-01', '2016-05-01'),
+                  (903, 8, '2016-04-01', '2016-05-02')""")
     return db
 
 
-@pytest.mark.parametrize("role", ["admin", "doctor", "receptionist"])
-def test_funcionarios_leem_tudo(with_data, role):
-    with_data.execute("UPDATE profiles SET role = %s WHERE id = %s", [role, USER_ID])
-    with with_data.transaction():
-        as_role(with_data, "authenticated")
-        assert all(count(with_data, table) >= 1 for table in READ_TABLES)
+def no_show_of(conn):
+    return dict(conn.execute("SELECT appointment_id, no_show FROM appointments ORDER BY 1").fetchall())
 
 
-def test_conta_sem_perfil_nao_le_nada(with_data):
-    """Signup aberto por engano: a conta existe no Auth mas não é funcionário."""
-    with with_data.transaction():
-        as_role(with_data, "authenticated", user=OUTSIDER_ID)
-        assert {table: count(with_data, table) for table in READ_TABLES} == dict.fromkeys(READ_TABLES, 0)
+def test_record_attendance_grava_so_consultas_passadas_e_audita(past_and_future):
+    db = past_and_future
+    saved = record_attendance(db, {901: True, 902: False, 903: True, 999: False}, today="2016-05-01")
+    assert saved == [(901, True), (902, False)]
+    assert no_show_of(db) == {901: True, 902: False, 903: None}
+    assert audit_rows(db) == [(USER_ID, "register_attendance", [901, 902], [7, 8],
+                               {"no_shows": 1, "requested": 4}, "req-2")]
 
 
-def test_anon_nao_le_nada_nem_chama_staff_role(with_data):
-    with with_data.transaction():
-        as_role(with_data, "anon", user="")
-        assert {table: count(with_data, table) for table in READ_TABLES} == dict.fromkeys(READ_TABLES, 0)
-    with pytest.raises(errors.InsufficientPrivilege), with_data.transaction():
-        as_role(with_data, "anon", user="")
-        with_data.execute("SELECT staff_role()")
+def test_record_attendance_sem_nada_gravado_nao_audita(past_and_future):
+    assert record_attendance(past_and_future, {903: True}, today="2016-05-01") == []
+    assert audit_rows(past_and_future) == []
 
 
-def test_staff_role_devolve_o_proprio_papel(with_data):
-    with with_data.transaction():
-        as_role(with_data, "authenticated")
-        assert with_data.execute("SELECT staff_role()").fetchone()[0] == "receptionist"
-        as_role(with_data, "authenticated", user=OUTSIDER_ID)
-        assert with_data.execute("SELECT staff_role()").fetchone()[0] is None
+def test_so_o_service_role_chama_record_attendance(past_and_future):
+    with pytest.raises(errors.InsufficientPrivilege), past_and_future.transaction():
+        as_role(past_and_future, "authenticated")
+        record_attendance(past_and_future, {901: True})
 
 
-def test_ninguem_muda_o_proprio_papel(with_data):
-    with with_data.transaction():
-        as_role(with_data, "authenticated")
-        with_data.execute("UPDATE profiles SET role = 'admin' WHERE id = %s", [USER_ID])
-    assert with_data.execute("SELECT role FROM profiles WHERE id = %s", [USER_ID]).fetchone()[0] == "receptionist"
+# ---------------------------------------------------------------- audit_log só cresce
+
+@pytest.mark.parametrize("sql", ["UPDATE audit_log SET action = 'view_audit'", "DELETE FROM audit_log",
+                                 "TRUNCATE audit_log"])
+def test_nem_o_backend_altera_ou_apaga_a_auditoria(db, sql):
+    call(db)
+    with pytest.raises(errors.InsufficientPrivilege), db.transaction():
+        as_role(db, "service_role")
+        db.execute(sql)
+    assert count(db, "audit_log") == 1
 
 
-def test_conta_sem_perfil_nao_cria_o_proprio_perfil(with_data):
-    with pytest.raises(errors.InsufficientPrivilege), with_data.transaction():
-        as_role(with_data, "authenticated", user=OUTSIDER_ID)
-        with_data.execute("INSERT INTO profiles (id, name, role) VALUES (%s, 'Eu', 'admin')", [OUTSIDER_ID])
+def test_o_backend_le_e_escreve_na_auditoria(db):
+    with db.transaction():
+        as_role(db, "service_role")
+        db.execute("INSERT INTO audit_log (user_id, action, patient_ids) VALUES (%s, 'view_predictions', '{7}')",
+                   [USER_ID])
+        assert db.execute("SELECT count(*) FROM audit_log WHERE 7 = ANY(patient_ids)").fetchone()[0] == 1
+
+
+def test_acao_desconhecida_e_recusada(db):
+    with pytest.raises(errors.CheckViolation), db.transaction():
+        db.execute("INSERT INTO audit_log (user_id, action) VALUES (%s, 'apagar_tudo')", [USER_ID])
+
+
+# ---------------------------------------------------------------- acesso direto pela API do Supabase
+
+DIRECT_TABLES = ["patients", "appointments", "predictions", "audit_log", "appointment_overview", "neighbourhood_stats"]
+
+
+@pytest.mark.parametrize("role", ["anon", "authenticated"])
+@pytest.mark.parametrize("table", DIRECT_TABLES)
+def test_frontend_nao_le_nada_diretamente(db, role, table):
+    """Todas as leituras passam pelo backend, que as regista no audit_log; um funcionário com perfil também não lê."""
+    call(db)
+    with pytest.raises(errors.InsufficientPrivilege), db.transaction():
+        as_role(db, role)
+        db.execute(f"SELECT * FROM {table}")
+
+
+def test_funcionario_le_o_proprio_perfil(db):
+    with db.transaction():
+        as_role(db, "authenticated")
+        assert db.execute("SELECT name, role FROM profiles").fetchall() == [("Ana", "receptionist")]
+
+
+def test_ninguem_muda_o_proprio_papel(db):
+    with db.transaction():
+        as_role(db, "authenticated")
+        db.execute("UPDATE profiles SET role = 'admin' WHERE id = %s", [USER_ID])
+    assert db.execute("SELECT role FROM profiles WHERE id = %s", [USER_ID]).fetchone()[0] == "receptionist"
+
+
+def test_conta_sem_perfil_nao_cria_o_proprio_perfil(db):
+    outsider = str(uuid.uuid4())
+    db.execute("INSERT INTO auth.users (id) VALUES (%s)", [outsider])
+    with pytest.raises(errors.InsufficientPrivilege), db.transaction():
+        as_role(db, "authenticated", user=outsider)
+        db.execute("INSERT INTO profiles (id, name, role) VALUES (%s, 'Eu', 'admin')", [outsider])
+
+
+def test_schema_limpa_uma_bd_da_versao_anterior(database_factory):
+    """A versão anterior tinha staff_role() nas políticas de leitura e a função de marcação sem p_request_id."""
+    uri = database_factory()
+    with psycopg.connect(uri, autocommit=True) as conn:
+        conn.execute("DROP FUNCTION create_appointment_with_prediction(BIGINT, JSONB, TIMESTAMPTZ, DATE, BOOLEAN, "
+                     "UUID, TEXT, REAL, BOOLEAN, TEXT)")
+        conn.execute(f"""CREATE FUNCTION {FUNCTION}(p_patient_id BIGINT, p_patient JSONB, p_scheduled_at TIMESTAMPTZ,
+                         p_appointment_day DATE, p_sms_received BOOLEAN, p_created_by UUID, p_model_name TEXT,
+                         p_probability REAL, p_predicted_no_show BOOLEAN) RETURNS BIGINT
+                         LANGUAGE sql AS $$ SELECT 1::bigint $$""")
+        conn.execute("CREATE FUNCTION staff_role() RETURNS TEXT LANGUAGE sql AS $$ SELECT 'admin' $$")
+        conn.execute("GRANT SELECT ON patients TO authenticated")
+        conn.execute("CREATE POLICY \"Ler pacientes\" ON patients FOR SELECT TO authenticated "
+                     "USING ((SELECT staff_role()) IS NOT NULL)")
+        conn.execute((PROJECT_ROOT / "database" / "schema.sql").read_text(encoding="utf-8"))
+        functions = conn.execute("SELECT proname, pronargs FROM pg_proc WHERE proname IN (%s, 'staff_role')",
+                                 [FUNCTION]).fetchall()
+        policies = conn.execute("SELECT policyname FROM pg_policies WHERE tablename = 'patients'").fetchall()
+        can_read = conn.execute("SELECT has_table_privilege('authenticated', 'patients', 'SELECT')").fetchone()[0]
+    assert functions == [(FUNCTION, 10)]
+    assert policies == [] and can_read is False

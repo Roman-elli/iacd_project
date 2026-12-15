@@ -57,19 +57,44 @@ def test_sem_chaves_falha_com_mensagem_clara(monkeypatch, missing):
         APIClient()
 
 
-def test_date_bounds(client):
+# ---------------------------------------------------------------- leituras (backend, ficam no audit_log)
+
+def test_date_bounds_vem_do_backend(client, backend):
+    backend.status, backend.body = 200, {"first": "2016-04-29", "last": "2016-06-08"}
     assert client.get_date_bounds() == (date(2016, 4, 29), date(2016, 6, 8))
+    [request] = backend.requests
+    assert (request.method, request.url.path) == ("GET", "/api/v1/appointments/date-range")
+    assert request.headers["Authorization"] == f"Bearer {TOKEN}"
 
 
-def test_date_bounds_sem_consultas_devolve_hoje(client):
-    client.db = FakeSupabase()
+def test_date_bounds_sem_consultas_devolve_hoje(client, backend):
+    backend.status, backend.body = 200, {"first": None, "last": None}
     assert client.get_date_bounds() == (date.today(), date.today())
 
 
-def test_so_pendentes_filtra_no_show_null(client):
-    client.db.tables["appointment_overview"] = client.db.tables["appointments"]
-    rows = client.get_predictions("2016-01-01", "2016-12-31", only_pending=True).execute().data
-    assert [r["appointment_id"] for r in rows] == [2]
+def test_previsoes_envia_os_filtros_ao_backend(client, backend):
+    backend.status, backend.body = 200, {"counts": {"total": 1, "predicted": 1, "high_risk": 0}, "rows": []}
+    result = client.get_predictions(date(2016, 5, 1), date(2016, 5, 31), only_pending=True, min_probability=0.25,
+                                    limit=50)
+    assert result == backend.body
+    [request] = backend.requests
+    assert (request.method, request.url.path) == ("GET", "/api/v1/predictions")
+    assert dict(request.url.params) == {"start": "2016-05-01", "end": "2016-05-31", "only_pending": "true",
+                                        "min_probability": "0.25", "limit": "50"}
+
+
+def test_auditoria_so_envia_o_paciente_se_houver(client, backend):
+    backend.status, backend.body = 200, {"rows": [{"audit_id": 1}]}
+    assert client.get_audit() == [{"audit_id": 1}]
+    client.get_audit(patient_id=7, limit=20)
+    assert [dict(r.url.params) for r in backend.requests] == [{"limit": "100"}, {"limit": "20", "patient_id": "7"}]
+
+
+def test_erro_de_uma_leitura_vira_mensagem(client, backend):
+    backend.status, backend.body = 403, {"error": "O seu papel não permite esta ação"}
+    with pytest.raises(BackendError) as e:
+        client.get_audit()
+    assert (e.value.status, e.value.message) == (403, "O seu papel não permite esta ação")
 
 
 # ---------------------------------------------------------------- criar consulta (backend)
@@ -128,15 +153,12 @@ def test_backend_em_baixo(client, backend):
 
 # ---------------------------------------------------------------- registar presença
 
-def test_consultas_por_registar_de_um_dia(client):
-    client.db.tables["appointment_overview"] = [
-        {"appointment_id": 1, "appointment_day": "2016-04-29", "patient_id": 9, "no_show": None},
-        {"appointment_id": 2, "appointment_day": "2016-04-29", "patient_id": 3, "no_show": None},
-        {"appointment_id": 3, "appointment_day": "2016-04-29", "patient_id": 5, "no_show": True},
-        {"appointment_id": 4, "appointment_day": "2016-04-30", "patient_id": 1, "no_show": None},
-    ]
-    rows = client.get_pending_attendance(date(2016, 4, 29))
-    assert [r["appointment_id"] for r in rows] == [2, 1]  # ordenadas por paciente
+def test_consultas_por_registar_de_um_dia(client, backend):
+    backend.status, backend.body = 200, {"rows": [{"appointment_id": 2}, {"appointment_id": 1}]}
+    assert [r["appointment_id"] for r in client.get_pending_attendance(date(2016, 4, 29))] == [2, 1]
+    [request] = backend.requests
+    assert (request.method, request.url.path, dict(request.url.params)) == \
+        ("GET", "/api/v1/attendance/pending", {"day": "2016-04-29"})
 
 
 def test_registar_presenca_envia_ao_backend_com_o_token(client, backend):

@@ -86,7 +86,7 @@ def predict_and_save():
         predicted_no_show = probability >= ml.threshold
         log_fields(probability=probability, predicted_no_show=predicted_no_show, model=ml.model_name)
 
-        # 6. Guardar Paciente (se novo), Consulta e Previsão numa só transação (database/schema.sql)
+        # 6. Guardar Paciente (se novo), Consulta, Previsão e auditoria numa só transação (database/schema.sql)
         appointment_id = db.rpc("create_appointment_with_prediction", {
             "p_patient_id": req.patient_id,
             "p_patient": patient_db if req.is_new_patient else None,
@@ -97,6 +97,7 @@ def predict_and_save():
             "p_model_name": ml.model_name,
             "p_probability": probability,
             "p_predicted_no_show": predicted_no_show,
+            "p_request_id": g.get("request_id"),  # a mesma transação grava o audit_log (FR-04, NFR-04)
         }).execute().data
         log_fields(appointment_id=appointment_id)
 

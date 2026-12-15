@@ -1,5 +1,6 @@
 """Duplos de teste: um Supabase em memória com a parte da API do postgrest que o projeto usa."""
 import copy
+from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
@@ -71,6 +72,10 @@ class FakeQuery:
     def lte(self, col, value):
         return self._add(lambda row: row.get(col) is not None and row[col] <= value)
 
+    def contains(self, col, values):
+        """Coluna array que contém todos os valores (operador @> do Postgres)."""
+        return self._add(lambda row: set(values) <= set(row.get(col) or []))
+
     def is_(self, col, value):
         assert value == "null", "o fake só suporta is_(col, 'null')"
         return self._add(lambda row: row.get(col) is None)
@@ -115,6 +120,8 @@ class FakeQuery:
         stored = []
         for row in rows:
             row = dict(row)
+            if self.table == "audit_log":  # DEFAULT now() do schema.sql
+                row.setdefault("created_at", datetime.now(timezone.utc).isoformat())
             id_col = self.db.ID_COLUMNS.get(self.table)
             if id_col and id_col not in row:
                 self.db.next_id += 1
@@ -148,6 +155,8 @@ class FakeRpc:
 
     def execute(self) -> FakeResponse:
         self.db.rpc_calls.append((self.fn, copy.deepcopy(self.params)))
+        if self.db.fail_on_rpc is not None:
+            raise self.db.fail_on_rpc
         snapshot = copy.deepcopy(self.db.tables)
         try:
             return FakeResponse(getattr(self.db, f"_rpc_{self.fn}")(**self.params))
@@ -157,14 +166,15 @@ class FakeRpc:
 
 
 class FakeSupabase:
-    ID_COLUMNS = {"appointments": "appointment_id", "predictions": "prediction_id"}
+    ID_COLUMNS = {"appointments": "appointment_id", "predictions": "prediction_id", "audit_log": "audit_id"}
 
     def __init__(self, tables: dict | None = None):
         self.tables: dict[str, list[dict]] = copy.deepcopy(tables) if tables else {}
         self.inserts: list[tuple[str, dict]] = []
         self.updates: list[tuple[str, dict, int]] = []
         self.rpc_calls: list[tuple[str, dict]] = []
-        self.fail_on: dict[str, Exception] = {}
+        self.fail_on: dict[str, Exception] = {}  # insert numa tabela que falha
+        self.fail_on_rpc: Exception | None = None  # se definido, todas as funções (rpc) falham
         self.unreachable: Exception | None = None  # se definido, todas as queries falham (BD em baixo)
         self.next_id = 1000
         self.auth = FakeAuth()
@@ -186,7 +196,7 @@ class FakeSupabase:
 
     def _rpc_create_appointment_with_prediction(self, p_patient_id, p_patient, p_scheduled_at, p_appointment_day,
                                                 p_sms_received, p_created_by, p_model_name, p_probability,
-                                                p_predicted_no_show):
+                                                p_predicted_no_show, p_request_id=None):
         """Mesmo comportamento da função em database/schema.sql (testada a sério em test_database_schema.py)."""
         if p_patient is not None:
             if any(r["patient_id"] == p_patient_id for r in self.tables.get("patients", [])):
@@ -200,7 +210,36 @@ class FakeSupabase:
             "appointment_id": appointment["appointment_id"], "model_name": p_model_name,
             "probability": p_probability, "predicted_no_show": p_predicted_no_show,
         }).execute()
+        self._audit(p_created_by, "create_appointment", [appointment["appointment_id"]], [p_patient_id],
+                    {"new_patient": p_patient is not None}, p_request_id)
         return appointment["appointment_id"]
+
+    def _rpc_record_attendance(self, p_outcomes, p_today, p_user_id, p_request_id=None):
+        """Mesmo comportamento da função em database/schema.sql: só consultas com dia <= p_today."""
+        saved = []
+        by_id = {r["appointment_id"]: r for r in self.tables.get("appointments", [])}
+        for outcome in p_outcomes:
+            row = by_id.get(outcome["appointment_id"])
+            if row is not None and row.get("appointment_day") is not None and row["appointment_day"] <= p_today:
+                row["no_show"] = outcome["no_show"]
+                saved.append(row)
+        self.updates.append(("appointments", {"no_show": "record_attendance"}, len(saved)))
+        if saved:
+            self._audit(p_user_id, "register_attendance", sorted(r["appointment_id"] for r in saved),
+                        sorted({r["patient_id"] for r in saved}),
+                        {"no_shows": sum(r["no_show"] for r in saved), "requested": len(p_outcomes)}, p_request_id)
+        return [{"appointment_id": r["appointment_id"], "no_show": r["no_show"]}
+                for r in sorted(saved, key=lambda r: r["appointment_id"])]
+
+    def _audit(self, user_id, action, appointment_ids, patient_ids, details, request_id):
+        self.table("audit_log").insert({
+            "user_id": user_id, "action": action, "appointment_ids": appointment_ids,
+            "patient_ids": patient_ids, "details": details, "request_id": request_id,
+        }).execute()
+
+    def audit(self, action: str | None = None) -> list[dict]:
+        """Linhas do audit_log (só as de uma ação, se dada)."""
+        return [r for r in self.tables.get("audit_log", []) if action is None or r["action"] == action]
 
 
 class FakeMLEngine:

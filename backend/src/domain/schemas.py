@@ -48,3 +48,31 @@ class AttendanceRequest(BaseModel):
         if len(ids) != len(set(ids)):
             raise ValueError("Cada consulta só pode aparecer uma vez")
         return outcomes
+
+
+# --- Leituras (query string). Cada uma fica no audit_log com os filtros e as consultas mostradas.
+
+MAX_ROWS = 500  # o máximo de linhas que uma leitura devolve (e que o audit_log guarda por registo)
+
+
+class PredictionsQuery(BaseModel):
+    start: date
+    end: date
+    only_pending: bool = False          # só consultas sem presença registada
+    min_probability: float = Field(0.0, ge=0, le=1)
+    limit: int = Field(MAX_ROWS, ge=1, le=MAX_ROWS)
+
+    @model_validator(mode="after")
+    def start_before_end(self):
+        if self.start > self.end:
+            raise ValueError("start tem de ser anterior ou igual a end")
+        return self
+
+
+class PendingAttendanceQuery(BaseModel):
+    day: date
+
+
+class AuditQuery(BaseModel):
+    patient_id: Optional[int] = Field(None, gt=0, le=2**63 - 1)
+    limit: int = Field(100, ge=1, le=MAX_ROWS)

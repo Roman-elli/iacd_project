@@ -1,6 +1,8 @@
 import streamlit as st
 import pandas as pd
 
+from api_client import BackendError
+
 if "user_id" not in st.session_state:
     st.switch_page("app.py")
 
@@ -9,7 +11,11 @@ MAX_ROWS = 500
 
 st.header("Previsões")
 
-first_day, last_day = api.get_date_bounds()
+try:
+    first_day, last_day = api.get_date_bounds()
+except BackendError as e:
+    st.error(e.message)
+    st.stop()
 col1, col2, col3 = st.columns([2, 2, 1])
 period = col1.date_input("Período", value=(first_day, last_day))
 min_prob = col2.slider("Pontuação de risco mínima", 0.0, 1.0, 0.0, 0.05)
@@ -20,22 +26,19 @@ if len(period) != 2:
     st.stop()
 start, end = period
 
-counts = api.get_prediction_counts(start.isoformat(), end.isoformat(), only_pending)
+# O backend devolve as contagens e as linhas numa só leitura, que fica no audit_log
+try:
+    result = api.get_predictions(start, end, only_pending, min_probability=min_prob, limit=MAX_ROWS)
+except BackendError as e:
+    st.error(e.message)
+    st.stop()
+counts, rows = result["counts"], result["rows"]
 
 m1, m2, m3, m4 = st.columns(4)
 m1.metric("Consultas", counts["total"])
 m2.metric("Com previsão", counts["predicted"])
 m3.metric("Sem previsão", counts["total"] - counts["predicted"])
 m4.metric("Risco alto", counts["high_risk"])
-
-rows = (
-    api.get_predictions(start.isoformat(), end.isoformat(), only_pending)
-    .gte("probability", min_prob)
-    .order("probability", desc=True)
-    .limit(MAX_ROWS)
-    .execute()
-    .data
-)
 
 if not rows:
     st.info("Não há previsões para estes filtros.")

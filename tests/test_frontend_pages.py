@@ -113,9 +113,22 @@ def test_nova_consulta_paciente_novo_com_espacos_no_numero():
 
 # ---------------------------------------------------------------- Registar presença
 
-def attendance_api(monkeypatch, day=None):
+def backend_api(monkeypatch, tables, role="receptionist"):
+    """APIClient ligado ao backend verdadeiro (Flask via WSGI, sem rede) com uma BD em memória e um funcionário
+    com este papel. As leituras e as escritas passam pelo backend, como no cluster."""
     monkeypatch.setenv("SUPABASE_URL", "http://localhost")
     monkeypatch.setenv("SUPABASE_KEY", "anon")
+    db = FakeSupabase(tables)
+    db.auth.session_token = "token"
+    db.add_staff("token", USER_ID, role=role)
+    monkeypatch.setattr(MLEngine, "_instance", FakeMLEngine())
+    backend = load_backend_app().create_app(db=db, events=FakePublisher())
+    api = APIClient(http=httpx.Client(base_url="http://backend", transport=httpx.WSGITransport(app=backend)))
+    api.db = db
+    return api
+
+
+def attendance_api(monkeypatch, day=None):
     day = (day or date.today()).isoformat()
     overview = [
         {"appointment_id": 1, "appointment_day": day, "patient_id": 9, "gender": "F", "age": 30,
@@ -123,17 +136,8 @@ def attendance_api(monkeypatch, day=None):
         {"appointment_id": 2, "appointment_day": day, "patient_id": 3, "gender": "M", "age": 50,
          "neighbourhood": "CENTRO", "probability": 0.1, "no_show": None},
     ]
-    db = FakeSupabase({"appointment_overview": overview})
     # Como na BD real, a vista mostra logo o que se grava na tabela
-    db.tables["appointments"] = db.tables["appointment_overview"]
-    db.auth.session_token = "token"
-    db.add_staff("token", USER_ID)
-    # O registo passa pelo backend verdadeiro (Flask via WSGI), com a mesma BD em memória
-    monkeypatch.setattr(MLEngine, "_instance", FakeMLEngine())
-    backend = load_backend_app().create_app(db=db, events=FakePublisher())
-    api = APIClient(http=httpx.Client(base_url="http://backend", transport=httpx.WSGITransport(app=backend)))
-    api.db = db
-    return api
+    return backend_api(monkeypatch, {"appointment_overview": overview, "appointments": overview})
 
 
 def test_registar_presenca_lista_consultas_pendentes_do_dia(monkeypatch):
@@ -175,22 +179,18 @@ OVERVIEW = [
 
 @pytest.fixture
 def previsoes_api(monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "http://localhost")
-    monkeypatch.setenv("SUPABASE_KEY", "anon")
-    api = APIClient()
-    api.db = FakeSupabase({"appointments": OVERVIEW, "appointment_overview": OVERVIEW})
-    return api
+    return backend_api(monkeypatch, {"appointments": OVERVIEW, "appointment_overview": OVERVIEW}, role="doctor")
 
 
 def test_previsoes_tabela_ordenada_por_probabilidade(previsoes_api):
-    at = page("pages/previsoes.py", previsoes_api)
+    at = page("pages/previsoes.py", previsoes_api, user_role="doctor")
     assert not at.exception
     df = at.dataframe[0].value
     assert df["probability"].tolist() == [0.8, 0.55]
 
 
 def test_previsoes_metricas(previsoes_api):
-    at = page("pages/previsoes.py", previsoes_api)
+    at = page("pages/previsoes.py", previsoes_api, user_role="doctor")
     metrics = {m.label: m.value for m in at.metric}
     assert metrics["Consultas"] == "3"
     assert metrics["Com previsão"] == "2"
@@ -198,11 +198,47 @@ def test_previsoes_metricas(previsoes_api):
     assert metrics["Risco alto"] == "1"
 
 
-def test_previsoes_contagens_nao_descarregam_linhas(previsoes_api):
-    counts = previsoes_api.get_prediction_counts("2016-01-01", "2016-12-31", False)
-    assert counts == {"total": 3, "predicted": 2, "high_risk": 1}
-    pending = previsoes_api.get_prediction_counts("2016-05-03", "2016-12-31", True)
-    assert pending == {"total": 2, "predicted": 1, "high_risk": 0}
+def test_previsoes_ficam_no_audit_log(previsoes_api):
+    page("pages/previsoes.py", previsoes_api, user_role="doctor")
+    [row] = previsoes_api.db.audit("view_predictions")
+    assert (row["user_id"], row["patient_ids"]) == (USER_ID, [1, 2])
+
+
+def test_previsoes_com_o_backend_em_baixo_mostra_o_erro(monkeypatch):
+    api = backend_api(monkeypatch, {})
+    api.http = httpx.Client(base_url="http://backend", transport=httpx.MockTransport(
+        lambda request: (_ for _ in ()).throw(httpx.ConnectError("connection refused"))))
+    at = page("pages/previsoes.py", api)
+    assert not at.exception
+    assert at.error[0].value.startswith("Não foi possível contactar o serviço de previsões")
+
+
+# ---------------------------------------------------------------- Auditoria
+
+def test_auditoria_mostra_quem_viu_o_que(monkeypatch):
+    api = backend_api(monkeypatch, {"appointments": OVERVIEW, "appointment_overview": OVERVIEW}, role="admin")
+    page("pages/previsoes.py", api, user_role="admin")
+    at = page("pages/auditoria.py", api, user_role="admin")
+    assert not at.exception
+    df = at.dataframe[0].value
+    assert df[["user_name", "user_role", "action", "patients"]].values.tolist() == \
+        [["Ana", "admin", "Viu previsões", "1, 2"]]
+
+
+def test_auditoria_filtra_por_paciente(monkeypatch):
+    api = backend_api(monkeypatch, {"appointments": OVERVIEW, "appointment_overview": OVERVIEW}, role="admin")
+    page("pages/previsoes.py", api, user_role="admin")
+    at = page("pages/auditoria.py", api, user_role="admin")
+    at.text_input[0].input("99").run()
+    assert at.info[0].value == "Não há registos para este filtro."
+
+
+@pytest.mark.parametrize("role", ["receptionist", "doctor"])
+def test_so_o_admin_ve_a_pagina_de_auditoria(monkeypatch, role):
+    api = backend_api(monkeypatch, {}, role=role)
+    at = page("pages/auditoria.py", api, user_role=role)
+    assert at.warning[0].value == "Só os administradores podem ver a auditoria."
+    assert api.db.audit() == []
 
 
 # ---------------------------------------------------------------- Página principal

@@ -18,7 +18,7 @@ ponto 1 deve ser feito **antes da defesa**; o resto entra como lacuna conhecida 
 | 10 | Frontend | Um número de paciente mal escrito cria a consulta para outra pessoa, sem aviso | Médio | Depois |
 | 11 | Frontend | O bairro é texto livre: uma gralha cria um bairro "novo" | Médio | Depois |
 | 12 | Frontend | Uma conta sem perfil em `profiles` consegue entrar | Baixo | **Feito a 15/12** |
-| 13 | Frontend | Erros de leitura e sessão expirada não são tratados | Baixo | Depois |
+| 13 | Frontend | Erros de leitura e sessão expirada não são tratados | Baixo | **Feito a 15/12** |
 | 14 | Frontend | Um erro na marcação apaga o formulário | Baixo | Depois |
 | 15 | Frontend | "Só consultas futuras" filtra, na verdade, consultas por registar | Baixo | 5 min, quando quiserem |
 
@@ -143,6 +143,9 @@ O teste de contrato que compara o risco da BD com o do treino continua a servir.
 
 **O que faríamos.** Decidir quando se desenhar a auditoria. Uma opção é anonimizar o paciente em vez de o apagar.
 
+> **15/12:** o `audit_log` não tem chaves estrangeiras, por isso o registo de quem viu e alterou o paciente fica
+> mesmo que ele seja apagado. O `ON DELETE CASCADE` ficou como estava.
+
 ## 8. Latência: 5 idas à rede por marcação
 
 Por cada `POST /predict-and-save`: validar o token, ler o paciente, ler o histórico, ler os bairros e chamar a RPC. Daí
@@ -198,6 +201,9 @@ a média global. Os dados ficam partidos em dois nomes para o mesmo sítio.
 funcionário". Junta-se bem com o ponto 1, que faz o mesmo do lado da BD.
 
 ## 13. Erros de leitura e sessão expirada
+
+> **Feito a 15/12**, com a auditoria: as leituras passaram para o backend e usam o mesmo `BackendError` das escritas
+> (rede em baixo, sessão expirada, 403, 500). As páginas mostram a mensagem em vez de um *stack trace*.
 
 **Problema.** As leituras (páginas de previsões e de presenças) não têm `try/except`: se o Supabase estiver em baixo,
 o Streamlit mostra um *stack trace*. E, se a sessão expirar sem conseguir renovar, o cliente Supabase volta ao papel

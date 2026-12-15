@@ -37,8 +37,10 @@ def client(db, events, monkeypatch):
     return app.test_client()
 
 
-def post(client, outcomes, token=TOKEN):
+def post(client, outcomes, token=TOKEN, request_id=None):
     headers = {"Authorization": f"Bearer {token}"} if token else {}
+    if request_id:
+        headers["X-Request-ID"] = request_id
     payload = {"outcomes": [{"appointment_id": i, "no_show": v} for i, v in outcomes.items()]}
     return client.post("/api/v1/attendance", json=payload, headers=headers)
 
@@ -71,25 +73,20 @@ def test_publica_um_resultado_por_consulta_gravada(client, events):
     assert all(event.recorded_at.tzinfo is not None for _, _, event in events.published)
 
 
-def test_falha_no_segundo_update_publica_o_que_ja_foi_gravado(client, db, events, monkeypatch):
-    original = db.table
-
-    def table(name):
-        query = original(name)
-        real_update = query.update
-
-        def update(payload):
-            if payload == {"no_show": False}:
-                raise PostgrestAPIError("ligação perdida", code="08006")
-            return real_update(payload)
-
-        query.update = update
-        return query
-
-    monkeypatch.setattr(db, "table", table)
+def test_falha_da_bd_nao_grava_nem_publica_nada(client, db, events):
+    """record_attendance é uma transação: se falhar, não há presenças a meio nem eventos de presenças por gravar."""
+    db.fail_on_rpc = PostgrestAPIError("ligação perdida", code="08006")
     r = post(client, {10: True, 11: False})
-    assert r.status_code == 500 and r.get_json()["saved"] == 1
-    assert [(e.appointment_id, e.no_show) for _, _, e in events.published] == [(10, True)]
+    assert r.status_code == 500 and r.get_json() == {"error": "Erro interno ao guardar as presenças", "saved": 0}
+    assert no_shows(db)[10] is None and events.published == [] and db.audit() == []
+
+
+def test_regista_as_presencas_no_audit_log(client, db):
+    post(client, {10: True, 11: False, 13: True}, request_id="presencas-1")
+    [row] = db.audit()
+    assert (row["user_id"], row["action"], row["appointment_ids"], row["patient_ids"], row["request_id"]) == \
+        (USER_ID, "register_attendance", [10, 11], [7, 8], "presencas-1")
+    assert row["details"] == {"no_shows": 1, "requested": 3}
 
 
 @pytest.mark.parametrize("token", [None, "token-errado"])
