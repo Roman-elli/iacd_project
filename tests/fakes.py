@@ -209,6 +209,7 @@ class FakeSupabase:
         self.table("predictions").insert({
             "appointment_id": appointment["appointment_id"], "model_name": p_model_name,
             "probability": p_probability, "predicted_no_show": p_predicted_no_show,
+            "initial_probability": p_probability, "initial_model_name": p_model_name, "scored_by": "app",
         }).execute()
         self._audit(p_created_by, "create_appointment", [appointment["appointment_id"]], [p_patient_id],
                     {"new_patient": p_patient is not None}, p_request_id)

@@ -194,7 +194,8 @@ def test_registar_presenca_sem_consultas(monkeypatch):
 OVERVIEW = [
     {"appointment_id": 1, "appointment_day": "2016-05-02", "patient_id": 1, "gender": "F", "age": 30,
      "neighbourhood": "CENTRO", "sms_received": True, "probability": 0.8, "model_name": "LightGBM_v1",
-     "predicted_no_show": True, "no_show": None},
+     "predicted_no_show": True, "initial_probability": 0.45, "scored_by": "spark",
+     "updated_at": "2016-05-01T02:00:12+00:00", "no_show": None},
     # Acima de 0,5 mas abaixo do threshold do modelo: não é risco alto
     {"appointment_id": 2, "appointment_day": "2016-05-03", "patient_id": 2, "gender": "M", "age": 50,
      "neighbourhood": "CENTRO", "sms_received": False, "probability": 0.55, "model_name": "LightGBM_v1",
@@ -215,6 +216,15 @@ def test_previsoes_tabela_ordenada_por_probabilidade(previsoes_api):
     assert not at.exception
     df = at.dataframe[0].value
     assert df["probability"].tolist() == [0.8, 0.55]
+
+
+def test_previsoes_mostra_a_pontuacao_da_marcacao_e_a_atualizacao(previsoes_api):
+    """FR-01: a consulta 1 foi pontuada outra vez pelo job diário (0,45 na marcação, 0,80 agora)."""
+    at = page("pages/previsoes.py", previsoes_api, user_role="doctor")
+    df = at.dataframe[0].value
+    assert df["initial_probability"].iloc[0] == 0.45
+    assert str(df["updated_at"].iloc[0]) == "2016-05-01 02:00:12+00:00"
+    assert df["initial_probability"].isna().iloc[1]
 
 
 def test_previsoes_metricas(previsoes_api):

@@ -44,7 +44,12 @@ if not rows:
     st.info("Não há previsões para estes filtros.")
     st.stop()
 
-df = pd.DataFrame(rows)[["appointment_day", "patient_id", "gender", "age", "neighbourhood", "sms_received", "probability", "model_name", "no_show"]]
+st.caption("A pontuação das consultas futuras é atualizada todos os dias com o histórico do paciente, as faltas do "
+           "bairro e o modelo atual; \"Na marcação\" é a pontuação do dia em que a consulta foi marcada.")
+df = pd.DataFrame(rows).reindex(columns=[
+    "appointment_day", "patient_id", "gender", "age", "neighbourhood", "sms_received", "probability",
+    "initial_probability", "updated_at", "model_name", "no_show"])
+df["updated_at"] = pd.to_datetime(df["updated_at"], utc=True)
 st.dataframe(
     df,
     hide_index=True,
@@ -53,6 +58,9 @@ st.dataframe(
         "appointment_day": st.column_config.DateColumn("Dia da consulta"),
         "patient_id": st.column_config.NumberColumn("Paciente", format="%d"),
         "probability": st.column_config.ProgressColumn("Pontuação de risco", format="%.2f", min_value=0, max_value=1),
+        "initial_probability": st.column_config.NumberColumn("Na marcação", format="%.2f"),
+        "updated_at": st.column_config.DatetimeColumn("Atualizada", format="DD/MM/YYYY HH:mm"),
+        "model_name": st.column_config.TextColumn("Modelo"),
         "sms_received": st.column_config.CheckboxColumn("SMS"),
         "no_show": st.column_config.CheckboxColumn("Faltou"),
     },

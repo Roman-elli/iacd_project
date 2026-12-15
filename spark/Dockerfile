@@ -14,13 +14,15 @@ COPY --from=spark /opt/java/openjdk /opt/java/openjdk
 COPY --from=spark /opt/spark /opt/spark
 COPY --from=spark /opt/entrypoint.sh /opt/decom.sh /opt/
 
-# Conector Kafka do Spark 4.3.0 e as suas dependências (versões do pom do spark-sql-kafka)
+# Conector Kafka do Spark 4.3.0 e as suas dependências (versões do pom do spark-sql-kafka); driver JDBC do Postgres
+# para o job diário ler o Supabase
 RUN cd /opt/spark/jars \
     && M=https://repo1.maven.org/maven2 \
     && curl -fsSLO $M/org/apache/spark/spark-sql-kafka-0-10_2.13/4.3.0/spark-sql-kafka-0-10_2.13-4.3.0.jar \
     && curl -fsSLO $M/org/apache/spark/spark-token-provider-kafka-0-10_2.13/4.3.0/spark-token-provider-kafka-0-10_2.13-4.3.0.jar \
     && curl -fsSLO $M/org/apache/kafka/kafka-clients/3.9.2/kafka-clients-3.9.2.jar \
-    && curl -fsSLO $M/org/apache/commons/commons-pool2/2.13.1/commons-pool2-2.13.1.jar
+    && curl -fsSLO $M/org/apache/commons/commons-pool2/2.13.1/commons-pool2-2.13.1.jar \
+    && curl -fsSLO $M/org/postgresql/postgresql/42.7.7/postgresql-42.7.7.jar
 
 # Construída a partir da raiz do repositório, para incluir o shared/ e o dataset (referência do drift)
 WORKDIR /opt/app

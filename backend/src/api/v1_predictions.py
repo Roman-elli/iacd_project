@@ -10,7 +10,7 @@ predictions_bp = Blueprint('predictions', __name__)
 
 # Colunas da vista appointment_overview que a página Previsões mostra
 OVERVIEW_COLUMNS = ("appointment_id, appointment_day, patient_id, gender, age, neighbourhood, sms_received, "
-                    "probability, model_name, predicted_no_show, no_show")
+                    "probability, model_name, predicted_no_show, initial_probability, scored_by, updated_at, no_show")
 
 
 def _overview(q: PredictionsQuery, columns: str, **select_options):
@@ -29,7 +29,8 @@ def list_predictions():
     """
     Previsões de um período, da pontuação mais alta para a mais baixa (no máximo `limit`), e as contagens do
     período inteiro. Os três papéis leem. A leitura fica no audit_log com as consultas e os pacientes mostrados.
-    Risco alto = predicted_no_show, a decisão gravada na marcação com o threshold do modelo.
+    Risco alto = predicted_no_show, a decisão da pontuação atual com o threshold do modelo: a da marcação, ou a do
+    job Spark diário (FR-01) para as consultas futuras. initial_probability é a pontuação da marcação.
     """
     q, error = parse_query(PredictionsQuery)
     if error:

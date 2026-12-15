@@ -6,3 +6,5 @@ joblib==1.4.2
 pydantic==2.14.1
 # O pandas_udf / mapInPandas do PySpark passa os dados em Arrow
 pyarrow==26.0.1
+# O job diário grava as pontuações no Supabase (spark/jobs/supabase_db.py)
+psycopg[binary]==3.3.6

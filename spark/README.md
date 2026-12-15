@@ -1,10 +1,52 @@
-# Job Spark: métricas e drift a partir do Kafka
+# Jobs Spark
 
-[jobs/event_metrics.py](jobs/event_metrics.py) é um job em lote (sem streaming), que fecha a NFR-05 (detetar
-degradação em menos de 1 semana) e liga o Kafka ao Spark (FR-07). No minikube corre num CronJob diário
-([infra/k8s/spark-event-metrics.yaml](../infra/k8s/spark-event-metrics.yaml)).
+Dois jobs em lote (sem streaming), na mesma imagem, cada um num CronJob diário do minikube:
 
-## O que faz
+| Job | Requisito | Lê | Escreve | CronJob |
+|---|---|---|---|---|
+| [jobs/daily_predictions.py](jobs/daily_predictions.py) | FR-01: atualização diária das pontuações | Supabase (JDBC) | Supabase | [2h](../infra/k8s/spark-daily-predictions.yaml) |
+| [jobs/event_metrics.py](jobs/event_metrics.py) | NFR-05 (degradação em menos de 1 semana) e FR-07 | Kafka | Parquet | [3h](../infra/k8s/spark-event-metrics.yaml) |
+
+## Pontuações diárias (FR-01)
+
+Depois da marcação, a pontuação de uma consulta pode mudar: o paciente faltou ou veio a outras consultas, as faltas
+do bairro mudaram, ou o modelo foi retreinado. A espera, a hora da marcação e o SMS não mudam. Todos os dias o job:
+
+1. Lê do Supabase, por JDBC (`DATABASE_URL`), as consultas, os pacientes e as previsões atuais. A leitura corre no
+   executor.
+2. Calcula em Spark o histórico de cada paciente (todas as consultas com resultado) e o risco de cada bairro (faltas
+   registadas, suavizadas para a taxa global com `smoothed_risk`). É o que o backend faz na marcação, com a vista
+   `neighbourhood_stats`. Se a BD ainda não tiver resultados, usa o `neighbourhood_risk.json` do treino, como o backend.
+3. Pontua as consultas de hoje em diante ainda sem resultado, com o modelo do volume `models` (o mesmo do backend),
+   em pandas dentro do executor (`mapInPandas`).
+4. Grava no driver, numa só transação, com a função `apply_daily_predictions` do
+   [schema.sql](../database/schema.sql) ([jobs/supabase_db.py](jobs/supabase_db.py), psycopg). A função só toca em
+   consultas ainda sem resultado: uma presença registada enquanto o job corria fica como está. Em `predictions`
+   mudam `probability`, `predicted_no_show`, `model_name`, `scored_by = 'spark'` e `updated_at`; a pontuação da
+   marcação fica em `initial_probability`.
+
+O log do driver mostra quantas consultas foram pontuadas, quantas mudaram pelo menos 0,01, quantas passaram para um
+modelo novo, e as maiores mudanças (antes e agora). `--dry-run` calcula e mostra sem gravar.
+
+Não escreve no `audit_log`: a auditoria regista funcionários a ver ou alterar dados, e o job é um processo. Fica
+rastreado no log e em `scored_by` / `updated_at`.
+
+Primeira corrida (15/12, contra o Supabase real, `--dry-run`): leu as 110 mil consultas e pontuou as 2 futuras. A
+110550, marcada nesse dia com o modelo atual, ficou com 0,5934, a mesma pontuação do backend. A 110545, marcada com
+o modelo de 27/10, passou de 0,6665 para 0,6872 com o modelo atual.
+
+```bash
+# Fora do cluster, com o .env da raiz e o modelo local (a partir da raiz):
+docker run --rm --env-file .env -v "$PWD/mlops/results/models:/models:ro" \
+  --entrypoint /opt/spark/bin/spark-submit noshow-spark:0.2 --master "local[2]" /opt/app/daily_predictions.py --dry-run
+# No cluster, sem esperar pelas 2h:
+kubectl create job -n no-show-predictor --from=cronjob/spark-daily-predictions spark-daily-predictions-manual
+kubectl logs -n no-show-predictor job/spark-daily-predictions-manual -f
+```
+
+## Métricas e drift a partir do Kafka (NFR-05)
+
+### O que faz
 
 1. Lê tudo o que os tópicos `appointments` e `appointment-outcomes` ainda guardam (o Kafka guarda 7 dias).
 2. Uma linha por consulta. Se houver vários resultados, fica o último (uma presença pode ser corrigida na app).
@@ -39,7 +81,7 @@ Cada corrida reescreve os Parquet em `/data/event-metrics` (volume `spark-data`)
 
 O log do driver mostra a tabela das métricas e a do *drift*.
 
-## Como corre no Kubernetes
+### Como corre no Kubernetes
 
 O pod do CronJob é o driver: `spark-submit --master k8s://... --deploy-mode client`. O driver pede ao Kubernetes
 1 executor (1 GB), que corre noutro pod (`event-metrics-exec-1`). No fim, o driver apaga-o. A ServiceAccount `spark`
@@ -48,12 +90,12 @@ tem uma Role que deixa criar e apagar esses pods. O driver e o executor montam o
 
 A imagem ([Dockerfile](Dockerfile)) parte do `python:3.12-slim`. O `model.pkl` só abre com o Python e as versões do
 treino, e a imagem oficial do Spark traz Python 3.10. Por isso copia-se da imagem oficial `spark:4.3.0` o Spark, o
-Java e o `entrypoint.sh` que os pods dos executores usam. O conector Kafka (`spark-sql-kafka` e dependências) vem do
-Maven Central.
+Java e o `entrypoint.sh` que os pods dos executores usam. O conector Kafka (`spark-sql-kafka` e dependências) e o driver JDBC
+do Postgres vêm do Maven Central; o psycopg, do PyPI.
 
 ```bash
-docker build -f spark/Dockerfile -t noshow-spark:0.1 .     # a partir da raiz
-minikube image load noshow-spark:0.1
+docker build -f spark/Dockerfile -t noshow-spark:0.2 .     # a partir da raiz
+minikube image load noshow-spark:0.2
 kubectl apply -k infra/k8s
 kubectl create job -n no-show-predictor --from=cronjob/spark-event-metrics spark-event-metrics-manual   # correr já
 kubectl get pods -n no-show-predictor -w                    # o pod do executor aparece e desaparece
@@ -66,7 +108,7 @@ A UI do Spark está no driver enquanto o job corre: `kubectl port-forward -n no-
 **Plano B:** se o modo Kubernetes falhar, o mesmo job corre só no pod do driver. Basta trocar `--master` por
 `local[2]` e tirar as opções `spark.kubernetes.*` e `spark.executor.*`.
 
-## Primeira corrida (14/12, minikube)
+### Primeira corrida (14/12, minikube)
 
 - Demorou cerca de 1,5 min com 13 mil consultas do gerador.
 - **Modelo:** 12 955 consultas com resultado. Recall de 0,63 (o teste tinha 0,57) e ROC-AUC de 0,728 (o teste tinha
@@ -78,10 +120,15 @@ A UI do Spark está no driver enquanto o job corre: `kubectl port-forward -n no-
 ## Testes
 
 - [tests/test_spark_monitoring.py](../tests/test_spark_monitoring.py): o que não precisa do Spark. Corre na suite normal.
-- [tests/test_spark_job.py](../tests/test_spark_job.py): o job com um Spark local e eventos em memória. Precisa do Java
-  e do PySpark, por isso fora da imagem faz skip. Para o correr dentro da imagem, a partir da raiz:
+- [tests/test_spark_supabase_db.py](../tests/test_spark_supabase_db.py): as opções JDBC. A gravação é testada num
+  Postgres real em [tests/test_database_schema.py](../tests/test_database_schema.py).
+- [tests/test_spark_job.py](../tests/test_spark_job.py) e
+  [tests/test_spark_daily_predictions.py](../tests/test_spark_daily_predictions.py): os jobs com um Spark local e
+  dados em memória. O segundo compara cada pontuação com a do backend (`MLEngine` + `build_features`) para os mesmos
+  dados. Precisam do Java e do PySpark, por isso fora da imagem fazem skip. Para os correr dentro da imagem, a
+  partir da raiz:
 
 ```bash
-docker run --rm --user 0 -v "$PWD:/repo" -w /repo --entrypoint sh noshow-spark:0.1 \
-  -c "pip install -q pytest && python -m pytest --noconftest -p no:cacheprovider tests/test_spark_job.py"
+docker run --rm --user 0 -v "$PWD:/repo" -w /repo --entrypoint sh noshow-spark:0.2 \
+  -c "pip install -q pytest && python -m pytest --noconftest -p no:cacheprovider tests/test_spark_job.py tests/test_spark_daily_predictions.py"
 ```

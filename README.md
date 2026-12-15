@@ -18,6 +18,9 @@ flowchart LR
     K -- "lido em lote<br/>(CronJob diário)" --> P["Spark<br/>event_metrics.py"]
     M -- "modelo" --> P
     P -- "previsões, métricas<br/>e drift" --> Q[("Parquet<br/>volume spark-data")]
+    S -- "consultas e pacientes<br/>(JDBC, CronJob diário)" --> D["Spark<br/>daily_predictions.py"]
+    D -- "pontuações das<br/>consultas futuras" --> S
+    M -- "modelo" --> D
     B -- carrega --> M[["Artefactos do modelo<br/>model.pkl + metadados"]]
     N["MLOps<br/>notebook + src/"] -- gera --> M
     L["database/load_data.py"] -- "carrega o CSV" --> S
@@ -29,7 +32,7 @@ flowchart LR
 | **Backend** | [backend/](backend/) | API Flask. Valida o pedido, autentica o utilizador e aplica o seu papel, calcula as features, chama o modelo e grava paciente, consulta e previsão numa só transação. Regista presenças e faltas. Serve as leituras do frontend. Regista cada acesso a dados de pacientes no `audit_log`. Publica as consultas e os resultados no Kafka. |
 | **Base de dados** | [database/](database/) | Schema do Supabase (tabelas, vistas, auditoria, funções transacionais, RLS) e script de carga do CSV. |
 | **Gerador** | [generator/](generator/) | Reproduz o dataset real no Kafka como se fossem consultas de outros hospitais (1..7; a app é o 0): marcações agora, com a antecedência original, e o resultado real quando a consulta "acontece", com o tempo comprimido. Dá volume ao Kafka e dados ao Spark para medir o modelo. |
-| **Spark** | [spark/](spark/) | Job em lote que lê os tópicos do Kafka, pontua as consultas do gerador, junta cada marcação ao seu resultado e calcula as métricas do modelo (contra o teste do treino) e o *drift* das entradas (NFR-05). Escreve Parquet; corre num CronJob diário, com os executores em pods. |
+| **Spark** | [spark/](spark/) | Dois jobs em lote, cada um num CronJob diário com os executores em pods. `daily_predictions.py` (FR-01) volta a pontuar as consultas futuras no Supabase com o histórico, o risco do bairro e o modelo do dia. `event_metrics.py` lê os tópicos do Kafka, pontua as consultas do gerador, junta cada marcação ao seu resultado e calcula as métricas do modelo (contra o teste do treino) e o *drift* das entradas (NFR-05), em Parquet. |
 | **Frontend** | [frontend/](frontend/) | App Streamlit: login; nova consulta (via backend, mostra logo a pontuação de risco); lista de previsões com filtros e exportação CSV; registo de presenças; auditoria (só admin). Tudo passa pelo backend, menos o login. |
 | **Testes** | [tests/](tests/) | Testes unitários e de contrato entre as partes (ver [Testes](#testes)). |
 
@@ -49,6 +52,11 @@ flowchart LR
 Depois da consulta, a página **Registar presença** envia ao backend (`POST /api/v1/attendance`) quem faltou e quem veio.
 O backend grava `no_show` e publica um `AppointmentOutcome` por consulta. Esses registos alimentam o histórico dos
 pacientes e o risco dos bairros usados nas previsões seguintes.
+
+Todos os dias, às 2h, o [job Spark `daily_predictions.py`](spark/) volta a pontuar as consultas de hoje em diante
+ainda sem resultado (FR-01), com o que se sabe nesse dia: presenças e faltas registadas depois da marcação, o risco
+atual dos bairros e o modelo atual. Calcula as features como o backend e grava com a função
+`apply_daily_predictions`. A pontuação da marcação fica em `initial_probability`; a página Previsões mostra as duas.
 
 ### Eventos no Kafka
 
@@ -185,7 +193,9 @@ mlops/
                           run_training (script e run_experiment), tracking (MLflow)
   results/                modelos, gráficos e base do MLflow gerados (não vão para o git)
 spark/
-  Dockerfile              imagem dos jobs Spark (Python 3.12 + Spark 4.3 + conector Kafka + modelo)
+  Dockerfile              imagem dos jobs Spark (Python 3.12 + Spark 4.3 + conector Kafka + JDBC do Postgres)
+  jobs/daily_predictions.py  job diário (FR-01): Supabase → pontuações novas das consultas futuras → Supabase
+  jobs/supabase_db.py     opções JDBC e gravação das pontuações (psycopg)
   jobs/event_metrics.py   job em lote: Kafka → previsões, métricas e drift em Parquet
   jobs/monitoring.py      a parte sem Spark: pontuar, ROC-AUC, PSI e veredicto da NFR-05
 shared/noshow_shared/     código partilhado: features, risco do bairro, eventos do Kafka
@@ -251,7 +261,7 @@ Criar um `.env` na raiz (não vai para o git):
 | `SUPABASE_KEY` | frontend | Publishable key (`sb_publishable_...`) |
 | `SUPABASE_SECRET_KEY` | backend | Secret key (`sb_secret_...`). Nunca a pôr no frontend. |
 | `BACKEND_URL` | frontend (opcional) | URL da API; por omissão `http://127.0.0.1:5000` (no Windows, `localhost` acrescenta 2 s a cada pedido) |
-| `DATABASE_URL` | `load_data.py` | Connection string do Postgres (Supabase → Connect → Session pooler) |
+| `DATABASE_URL` | `load_data.py`, job Spark diário | Connection string do Postgres (Supabase → Connect → Session pooler) |
 | `MODELS_DIR` | backend (opcional) | Pasta dos artefactos; por omissão `mlops/results/models` (no Docker, `/models`) |
 | `MLFLOW_TRACKING_URI` | mlops, backend (opcional) | Servidor MLflow. No mlops, sem ele regista em `mlops/results/mlflow.db`. No backend, se estiver definido, o modelo vem do registry (alias `production`) em vez de `MODELS_DIR` |
 | `KAFKA_BOOTSTRAP_SERVERS` | backend (opcional) | Kafka onde o backend publica cada consulta criada (tópico `appointments`). Sem ele, não publica eventos. No Kubernetes: `kafka:9092` |
@@ -352,7 +362,9 @@ Os testes não usam o Supabase real (é substituído por um fake em memória) ne
 - as features da API são as mesmas do treino, para a mesma consulta;
 - os artefactos gerados pelo código de treino servem à rota real;
 - os inserts respeitam as colunas obrigatórias do schema e os parâmetros da função SQL;
-- o risco do bairro calculado na BD é igual ao do treino para os mesmos dados.
+- o risco do bairro calculado na BD é igual ao do treino para os mesmos dados;
+- o job Spark diário dá a uma consulta a mesma pontuação que o backend daria nesse dia (corre dentro da imagem do
+  Spark, ver [spark/README.md](spark/README.md#testes)).
 
 ## API
 
@@ -412,7 +424,7 @@ antes de responder: se o registo falhar, respondem 500 sem os dados. Parâmetros
 
 | Rota | Parâmetros | Devolve | Papéis | Auditoria |
 |---|---|---|---|---|
-| `GET /api/v1/predictions` | `start`, `end`, `only_pending`, `min_probability`, `limit` (até 500) | `{"counts": {"total", "predicted", "high_risk"}, "rows": [...]}`, da pontuação mais alta para a mais baixa | todos | `view_predictions` |
+| `GET /api/v1/predictions` | `start`, `end`, `only_pending`, `min_probability`, `limit` (até 500) | `{"counts": {"total", "predicted", "high_risk"}, "rows": [...]}`, da pontuação atual mais alta para a mais baixa, com a da marcação (`initial_probability`) e `updated_at` | todos | `view_predictions` |
 | `GET /api/v1/appointments/date-range` | — | `{"first", "last"}` (dias da primeira e da última consulta) | todos | não (sem dados de pacientes) |
 | `GET /api/v1/attendance/pending` | `day` | `{"rows": [...]}`, uma linha por consulta sem presença registada | `receptionist`, `admin` | `view_pending_attendance` |
 | `GET /api/v1/audit` | `patient_id` (opcional), `limit` (até 500, 100 por omissão) | `{"rows": [...]}`, os mais recentes primeiro, com `user_name` e `user_role` | `admin` | `view_audit` |
@@ -460,12 +472,13 @@ appointment_id=1043
 | `profiles` | Funcionários (ligados a `auth.users`), com papel `admin`, `doctor` ou `receptionist` |
 | `patients` | Dados demográficos e clínicos |
 | `appointments` | Consultas; `no_show` fica `NULL` até a consulta acontecer |
-| `predictions` | Uma previsão por consulta e por modelo |
+| `predictions` | A previsão atual de cada consulta (uma por consulta); `initial_probability` / `initial_model_name` guardam a da marcação, `scored_by` diz quem pontuou por último (`app` ou `spark`) |
 | `appointment_overview` | Vista para o frontend: consulta + paciente + previsão |
 | `neighbourhood_stats` | Vista com faltas por bairro (só consultas passadas), usada pelo backend |
 | `audit_log` | Quem fez o quê, a que consultas e pacientes, e quando (FR-04); só cresce |
 | `create_appointment_with_prediction` | Função transacional: paciente, consulta, previsão e auditoria; só o backend (service role) a pode chamar |
 | `record_attendance` | Função transacional: presenças de consultas passadas e auditoria; só o backend |
+| `apply_daily_predictions` | Função transacional: pontuações do job Spark diário, só em consultas ainda sem resultado |
 
 Pela API do Supabase, o frontend (publishable key + token do utilizador) só lê o próprio perfil, no login. Tudo o
 resto passa pelo backend: as tabelas e as vistas não dão nenhum privilégio ao `anon` nem ao `authenticated`, e uma
