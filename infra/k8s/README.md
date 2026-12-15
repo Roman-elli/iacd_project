@@ -100,7 +100,7 @@ MLflow:
 ```bash
 kubectl get pods -n no-show-predictor -l app=mlflow            # Ready depois do apply
 kubectl port-forward -n no-show-predictor svc/mlflow 5001:5000   # UI em http://localhost:5001
-kubectl top pod -n no-show-predictor -l app=mlflow             # memória (o limite é 512 Mi)
+kubectl top pod -n no-show-predictor -l app=mlflow             # memória (~470 MB; o limite é 1 Gi)
 kubectl delete pod -n no-show-predictor -l app=mlflow          # os runs e o registry ficam no volume mlflow-data
 ```
 
