@@ -378,10 +378,11 @@ qualquer branch (o PR mostra o resultado do último commit):
 |---|---|
 | `lint` | `ruff check` (erros, ordem dos imports, sintaxe antiga, bugs prováveis) e `black --check` (formatação) |
 | `testes` | `pytest` com cobertura; a tabela por ficheiro fica no resumo da execução |
+| `testes-spark` | Os testes dos jobs Spark, dentro da imagem do Spark, com um modelo treinado no momento (LightGBM, 2 trials) |
 | `kubernetes` | Os manifestos de `infra/k8s` montam-se com o kustomize e são válidos (`kubeconform`) |
 | `docker` | As 6 imagens constroem (backend, frontend, mlops, mlflow, gerador e Spark), sem publicar |
 
-No CI, os testes dos jobs Spark fazem skip (ver [spark/README.md](spark/README.md#testes)). A configuração do ruff e do
+No job `testes`, os do Spark fazem skip e correm no `testes-spark` (ver [spark/README.md](spark/README.md#testes)). A configuração do ruff e do
 black (linhas de 120) está no [pyproject.toml](pyproject.toml). Antes de um commit:
 
 ```bash
