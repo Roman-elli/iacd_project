@@ -16,7 +16,7 @@ do bairro mudaram, ou o modelo foi retreinado. A espera, a hora da marcação e 
    executor.
 2. Calcula em Spark o histórico de cada paciente (todas as consultas com resultado) e o risco de cada bairro (faltas
    registadas, suavizadas para a taxa global com `smoothed_risk`). É o que o backend faz na marcação, com a vista
-   `neighbourhood_stats`. Se a BD ainda não tiver resultados, usa o `neighbourhood_risk.json` do treino, como o backend.
+   `neighbourhood_stats`. Se a BD ainda não tiver resultados, usa a taxa global do treino (`DEFAULT_RISK`) em todos os bairros, como o treino e o backend.
 3. Pontua as consultas de hoje em diante ainda sem resultado, com o modelo do volume `models` (o mesmo do backend),
    em pandas dentro do executor (`mapInPandas`).
 4. Grava no driver, numa só transação, com a função `apply_daily_predictions` do
@@ -38,7 +38,7 @@ o modelo de 27/10, passou de 0,6665 para 0,6872 com o modelo atual.
 ```bash
 # Fora do cluster, com o .env da raiz e o modelo local (a partir da raiz):
 docker run --rm --env-file .env -v "$PWD/mlops/results/models:/models:ro" \
-  --entrypoint /opt/spark/bin/spark-submit noshow-spark:0.2 --master "local[2]" /opt/app/daily_predictions.py --dry-run
+  --entrypoint /opt/spark/bin/spark-submit noshow-spark:0.3 --master "local[2]" /opt/app/daily_predictions.py --dry-run
 # No cluster, sem esperar pelas 2h:
 kubectl create job -n no-show-predictor --from=cronjob/spark-daily-predictions spark-daily-predictions-manual
 kubectl logs -n no-show-predictor job/spark-daily-predictions-manual -f
@@ -94,8 +94,8 @@ Java e o `entrypoint.sh` que os pods dos executores usam. O conector Kafka (`spa
 do Postgres vêm do Maven Central; o psycopg, do PyPI.
 
 ```bash
-docker build -f spark/Dockerfile -t noshow-spark:0.2 .     # a partir da raiz
-minikube image load noshow-spark:0.2
+docker build -f spark/Dockerfile -t noshow-spark:0.3 .     # a partir da raiz
+minikube image load noshow-spark:0.3
 kubectl apply -k infra/k8s
 kubectl create job -n no-show-predictor --from=cronjob/spark-event-metrics spark-event-metrics-manual   # correr já
 kubectl get pods -n no-show-predictor -w                    # o pod do executor aparece e desaparece
@@ -126,10 +126,10 @@ A UI do Spark está no driver enquanto o job corre: `kubectl port-forward -n no-
 - [tests/spark/test_event_metrics.py](../tests/spark/test_event_metrics.py) e
   [tests/spark/test_daily_predictions.py](../tests/spark/test_daily_predictions.py): os jobs com um Spark local e
   dados em memória. O segundo compara cada pontuação com a do backend (`MLEngine` + `build_features`) para os mesmos
-  dados. Precisam do Java e do PySpark, por isso fora da imagem fazem skip. Para os correr dentro da imagem, a
-  partir da raiz:
+  dados. Precisam do Java e do PySpark, por isso fora da imagem fazem skip. No CI correm no job `testes-spark`. Para os
+  correr dentro da imagem, a partir da raiz (com um modelo em `mlops/results/models`):
 
 ```bash
-docker run --rm --user 0 -v "$PWD:/repo" -w /repo --entrypoint sh noshow-spark:0.2 \
+docker run --rm --user 0 -v "$PWD:/repo" -w /repo --entrypoint sh noshow-spark:0.3 \
   -c "pip install -q pytest && python -m pytest --noconftest -p no:cacheprovider tests/spark/test_event_metrics.py tests/spark/test_daily_predictions.py"
 ```

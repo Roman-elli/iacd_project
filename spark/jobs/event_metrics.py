@@ -143,7 +143,7 @@ def add_history(targets: DataFrame, appointments: DataFrame, outcomes: DataFrame
 
 
 def add_neighbourhood_risk(spark: SparkSession, df: DataFrame, model: mon.Model) -> DataFrame:
-    """Risco do bairro do treino (neighbourhood_risk.json), como o backend faz quando a BD não tem estatísticas."""
+    """Risco do bairro do treino (neighbourhood_risk.json). Para as consultas do gerador, que não têm BD."""
     risks = [(name, float(risk)) for name, risk in model.neighbourhood_risk.items() if name != "DEFAULT_RISK"]
     table = spark.createDataFrame(risks, "neighbourhood STRING, neighbourhood_risk DOUBLE")
     return df.join(F.broadcast(table), "neighbourhood", "left").fillna(

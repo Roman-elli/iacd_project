@@ -69,12 +69,15 @@ class MLEngine:
         Devolve o risco do bairro.
         Com as estatísticas da BD (vista neighbourhood_stats) é calculado em tempo real, com a mesma
         suavização do treino (noshow_shared.features.smoothed_risk): um bairro novo ou com poucas
-        consultas fica perto da taxa global. Sem estatísticas usa o neighbourhood_risk.json do treino.
+        consultas fica perto da taxa global.
+        Sem estatísticas (BD ainda sem nenhum resultado) devolve DEFAULT_RISK, a taxa global do dataset, para
+        qualquer bairro: é o que o treino dá antes do primeiro resultado (NFR-03, issue #36).
         """
-        # As chaves estão em maiúsculas e sem espaços nas pontas
-        bairro = str(neighbourhood).strip().upper()
         if not stats:
-            return self.neighbourhood_risk.get(bairro, self.neighbourhood_risk["DEFAULT_RISK"])
+            return self.neighbourhood_risk["DEFAULT_RISK"]
+
+        # Na vista neighbourhood_stats os bairros estão em maiúsculas e sem espaços nas pontas
+        bairro = str(neighbourhood).strip().upper()
 
         global_rate = sum(r["no_shows"] for r in stats) / sum(r["appointments"] for r in stats)
         row = next((r for r in stats if r["neighbourhood"] == bairro), {"appointments": 0, "no_shows": 0})
