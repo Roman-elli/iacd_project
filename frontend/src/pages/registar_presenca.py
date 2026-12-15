@@ -3,6 +3,7 @@ import pandas as pd
 from datetime import date
 
 from api_client import BackendError
+from roles import FRONT_DESK
 
 if "user_id" not in st.session_state:
     st.switch_page("app.py")
@@ -10,6 +11,11 @@ if "user_id" not in st.session_state:
 api = st.session_state.api
 
 st.header("Registar presença")
+# O backend recusa (403) quem não tem um destes papéis; aqui só se evita mostrar um formulário que ia falhar
+if st.session_state.get("user_role") not in FRONT_DESK:
+    st.warning("Só a receção e os administradores podem registar presenças.")
+    st.stop()
+
 st.caption("Marca os pacientes que faltaram; os restantes ficam registados como presentes. "
            "Estes registos alimentam o histórico dos pacientes e o risco dos bairros usados nas previsões.")
 

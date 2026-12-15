@@ -4,7 +4,7 @@ Cada pedido gera uma linha `key=value` (logfmt) no logger "backend.requests", qu
 kubectl logs), por exemplo:
 
     request_id=4f1c... method=POST path=/api/v1/predict-and-save status=201 latency_ms=84.2 user=8b1d...
-    patient_id=7 appointment_id=1043 probability=0.4213 predicted_no_show=false model=LightGBM_20261214
+    role=receptionist patient_id=7 appointment_id=1043 probability=0.4213 predicted_no_show=false model=LightGBM_20261214
 
 As rotas acrescentam os seus campos com log_fields(). Os /health que correm bem não ficam no log: o Kubernetes
 chama-os a cada poucos segundos.

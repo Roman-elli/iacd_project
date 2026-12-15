@@ -20,7 +20,7 @@ def db():
         {"appointment_id": 12, "patient_id": 9, "appointment_day": TODAY.isoformat(), "no_show": None},
         {"appointment_id": 13, "patient_id": 9, "appointment_day": FUTURE, "no_show": None},
     ]})
-    fake.auth.users[TOKEN] = USER_ID
+    fake.add_staff(TOKEN, USER_ID)
     return fake
 
 

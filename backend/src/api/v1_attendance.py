@@ -4,7 +4,7 @@ from flask import Blueprint, current_app, jsonify, request
 from pydantic import ValidationError
 from supabase import PostgrestAPIError
 
-from api.auth import require_auth
+from api.auth import FRONT_DESK, require_auth, require_role
 from core.observability import log_fields
 from domain.schemas import AttendanceRequest
 from noshow_shared.events import TOPIC_OUTCOMES, AppointmentOutcome
@@ -23,6 +23,7 @@ def publish_outcomes(appointment_ids: list[int], no_show: bool, recorded_at: dat
 
 @attendance_bp.route('/attendance', methods=['POST'])
 @require_auth
+@require_role(*FRONT_DESK)
 def register_attendance():
     """
     Regista se cada paciente faltou (no_show=True) ou veio (False) e publica o resultado no Kafka.

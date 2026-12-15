@@ -92,9 +92,10 @@ def count(conn, table):
     return conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
 
 
-def as_role(conn, role):
+def as_role(conn, role, user=USER_ID):
+    """Como o PostgREST: muda para o papel da API e põe o id do utilizador do JWT (auth.uid())."""
     conn.execute(f"SET LOCAL ROLE {role}")
-    conn.execute("SELECT set_config('request.jwt.claim.sub', %s, true)", [USER_ID])
+    conn.execute("SELECT set_config('request.jwt.claim.sub', %s, true)", [user])
 
 
 # ---------------------------------------------------------------- schema
@@ -205,3 +206,61 @@ def test_frontend_nao_insere_diretamente(db, sql):
         as_role(db, "authenticated")
         db.execute(sql)
 
+
+# ---------------------------------------------------------------- RLS: só funcionários leem
+
+READ_TABLES = ["patients", "appointments", "predictions", "appointment_overview"]
+OUTSIDER_ID = str(uuid.uuid4())
+
+
+@pytest.fixture
+def with_data(db):
+    """Uma consulta com previsão (do paciente 7) e uma conta do Supabase Auth sem linha em profiles."""
+    call(db)
+    db.execute("INSERT INTO auth.users (id) VALUES (%s)", [OUTSIDER_ID])
+    return db
+
+
+@pytest.mark.parametrize("role", ["admin", "doctor", "receptionist"])
+def test_funcionarios_leem_tudo(with_data, role):
+    with_data.execute("UPDATE profiles SET role = %s WHERE id = %s", [role, USER_ID])
+    with with_data.transaction():
+        as_role(with_data, "authenticated")
+        assert all(count(with_data, table) >= 1 for table in READ_TABLES)
+
+
+def test_conta_sem_perfil_nao_le_nada(with_data):
+    """Signup aberto por engano: a conta existe no Auth mas não é funcionário."""
+    with with_data.transaction():
+        as_role(with_data, "authenticated", user=OUTSIDER_ID)
+        assert {table: count(with_data, table) for table in READ_TABLES} == dict.fromkeys(READ_TABLES, 0)
+
+
+def test_anon_nao_le_nada_nem_chama_staff_role(with_data):
+    with with_data.transaction():
+        as_role(with_data, "anon", user="")
+        assert {table: count(with_data, table) for table in READ_TABLES} == dict.fromkeys(READ_TABLES, 0)
+    with pytest.raises(errors.InsufficientPrivilege), with_data.transaction():
+        as_role(with_data, "anon", user="")
+        with_data.execute("SELECT staff_role()")
+
+
+def test_staff_role_devolve_o_proprio_papel(with_data):
+    with with_data.transaction():
+        as_role(with_data, "authenticated")
+        assert with_data.execute("SELECT staff_role()").fetchone()[0] == "receptionist"
+        as_role(with_data, "authenticated", user=OUTSIDER_ID)
+        assert with_data.execute("SELECT staff_role()").fetchone()[0] is None
+
+
+def test_ninguem_muda_o_proprio_papel(with_data):
+    with with_data.transaction():
+        as_role(with_data, "authenticated")
+        with_data.execute("UPDATE profiles SET role = 'admin' WHERE id = %s", [USER_ID])
+    assert with_data.execute("SELECT role FROM profiles WHERE id = %s", [USER_ID]).fetchone()[0] == "receptionist"
+
+
+def test_conta_sem_perfil_nao_cria_o_proprio_perfil(with_data):
+    with pytest.raises(errors.InsufficientPrivilege), with_data.transaction():
+        as_role(with_data, "authenticated", user=OUTSIDER_ID)
+        with_data.execute("INSERT INTO profiles (id, name, role) VALUES (%s, 'Eu', 'admin')", [OUTSIDER_ID])

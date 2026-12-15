@@ -19,7 +19,7 @@ NEXT_WEEK = date.today() + timedelta(days=7)
 def db(monkeypatch):
     monkeypatch.setattr(MLEngine, "_instance", FakeMLEngine(probability=0.65))
     fake = FakeSupabase({"patients": [EXISTING_PATIENT], "appointments": []})
-    fake.auth.users[TOKEN] = USER_ID       # o backend valida este token...
+    fake.add_staff(TOKEN, USER_ID)        # o backend valida este token e o perfil...
     fake.auth.session_token = TOKEN        # ...que é o da sessão do frontend
     return fake
 

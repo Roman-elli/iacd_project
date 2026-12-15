@@ -34,22 +34,24 @@ def login_page():
         try:
             res = st.session_state.api.login(email, password)
             profile = st.session_state.api.get_user_profile(res.user.id)
-            
-            st.session_state.user_id = res.user.id
-            
-            if profile and profile[0].get("name"):
-                st.session_state.user_name = profile[0]["name"]
-            else:
-                st.session_state.user_name = email.split("@")[0].capitalize()
-                
-            # 'receptionist' é o papel por omissão na tabela profiles
-            st.session_state.user_role = profile[0]["role"] if profile else "receptionist"
-            st.rerun()
-            
         except AuthApiError:
             st.error("Email ou password errados.")
+            return
         except Exception:
             st.error("Não foi possível contactar o servidor de autenticação. Tenta novamente.")
+            return
+
+        # Só os funcionários (linha em profiles) entram; o RLS e o backend também recusam as outras contas
+        if not profile:
+            st.session_state.api.logout()
+            st.error("Esta conta não tem perfil de funcionário. Fala com o administrador.")
+            return
+
+        st.session_state.user_id = res.user.id
+        st.session_state.user_name = profile[0].get("name") or email.split("@")[0].capitalize()
+        st.session_state.user_role = profile[0]["role"]
+        st.rerun()
+
 
 if "user_id" not in st.session_state:
     login_page()

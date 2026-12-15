@@ -130,8 +130,8 @@ REVOKE EXECUTE ON FUNCTION create_appointment_with_prediction(BIGINT, JSONB, TIM
 GRANT EXECUTE ON FUNCTION create_appointment_with_prediction(BIGINT, JSONB, TIMESTAMPTZ, DATE, BOOLEAN, UUID, TEXT, REAL, BOOLEAN)
     TO service_role;
 
--- Row Level Security: só utilizadores com login acedem aos dados.
--- O backend usa a secret key (service_role), que ignora o RLS.
+-- Row Level Security: só funcionários (contas com linha em profiles) leem os dados; ninguém escreve pela API.
+-- O backend usa a secret key (service_role), que ignora o RLS, e aplica os papéis em api/auth.py.
 ALTER TABLE profiles     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE patients     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE appointments ENABLE ROW LEVEL SECURITY;
@@ -142,13 +142,25 @@ DROP POLICY IF EXISTS "Ler o próprio perfil" ON profiles;
 CREATE POLICY "Ler o próprio perfil" ON profiles
     FOR SELECT TO authenticated USING (id = auth.uid());
 
+-- Papel de quem faz o pedido; NULL se a conta não tiver perfil (não é funcionário).
+-- SECURITY DEFINER: lê profiles sem passar pelo RLS de profiles. Nas políticas aparece como
+-- (SELECT staff_role()), que o Postgres calcula uma vez por query e não uma vez por linha.
+CREATE OR REPLACE FUNCTION staff_role() RETURNS TEXT
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
+AS $$ SELECT role FROM profiles WHERE id = auth.uid() $$;
+REVOKE EXECUTE ON FUNCTION staff_role() FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION staff_role() TO authenticated;
+
+-- Os três papéis leem tudo; uma conta sem perfil (signup aberto por engano, por exemplo) não lê nada.
+-- As vistas têm security_invoker, por isso herdam estas regras. profiles não tem política de UPDATE:
+-- ninguém muda o próprio papel pela API.
 DROP POLICY IF EXISTS "Ler pacientes" ON patients;
 CREATE POLICY "Ler pacientes" ON patients
-    FOR SELECT TO authenticated USING (true);
+    FOR SELECT TO authenticated USING ((SELECT staff_role()) IS NOT NULL);
 
 DROP POLICY IF EXISTS "Ler consultas" ON appointments;
 CREATE POLICY "Ler consultas" ON appointments
-    FOR SELECT TO authenticated USING (true);
+    FOR SELECT TO authenticated USING ((SELECT staff_role()) IS NOT NULL);
 
 -- Pacientes e consultas só são criados pelo backend (com validação e previsão).
 -- Apagam-se as políticas antigas que deixavam o frontend inserir diretamente.
@@ -164,4 +176,4 @@ DROP POLICY IF EXISTS "Registar presença" ON appointments;
 
 DROP POLICY IF EXISTS "Ler previsões" ON predictions;
 CREATE POLICY "Ler previsões" ON predictions
-    FOR SELECT TO authenticated USING (true);
+    FOR SELECT TO authenticated USING ((SELECT staff_role()) IS NOT NULL);

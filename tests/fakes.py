@@ -175,6 +175,12 @@ class FakeSupabase:
     def rpc(self, fn: str, params: dict) -> FakeRpc:
         return FakeRpc(self, fn, params)
 
+    def add_staff(self, token: str, user_id: str, role: str | None = "receptionist", name: str = "Ana") -> None:
+        """Uma conta do Supabase Auth com este token; com role=None fica sem linha em profiles (não é funcionário)."""
+        self.auth.users[token] = user_id
+        if role is not None:
+            self.tables.setdefault("profiles", []).append({"id": user_id, "name": name, "role": role})
+
     def inserted(self, table: str) -> list:
         return [payload for t, payload in self.inserts if t == table]
 
