@@ -8,8 +8,8 @@ import pytest
 
 from api_client import APIClient, BackendError
 from core.ml_engine import MLEngine
-from fakes import FakeMLEngine, FakeSupabase
-from test_backend_api import EXISTING_PATIENT, NEW_PATIENT, load_backend_app
+from support.backend_app import EXISTING_PATIENT, NEW_PATIENT, load_backend_app
+from support.fakes import FakeMLEngine, FakeSupabase
 
 USER_ID = "00000000-0000-0000-0000-000000000001"
 TOKEN = "token-da-ana"

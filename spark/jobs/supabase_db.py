@@ -1,6 +1,6 @@
 """Ligação do job diário (daily_predictions.py) ao Supabase, com a connection string do Postgres (DATABASE_URL,
 "Session pooler"): as opções JDBC com que o Spark lê as tabelas e a gravação das pontuações. Não precisa do Spark,
-por isso testa-se na suite normal (a gravação num Postgres real, em tests/test_database_schema.py).
+por isso testa-se na suite normal (a gravação num Postgres real, em tests/database/test_schema.py).
 """
 
 from urllib.parse import unquote, urlsplit

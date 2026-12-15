@@ -2,7 +2,7 @@ import pandas as pd
 import pytest
 
 import load_data
-from helpers import PROJECT_ROOT
+from support.helpers import PROJECT_ROOT
 
 PROCESSED_CSV = PROJECT_ROOT / "mlops" / "data" / "processed_appointments.csv"
 

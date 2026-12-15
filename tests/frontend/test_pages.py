@@ -11,9 +11,9 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 
 from api_client import APIClient, BackendError  # noqa: E402
 from core.ml_engine import MLEngine  # noqa: E402
-from fakes import FakeMLEngine, FakePublisher, FakeSupabase  # noqa: E402
-from helpers import PROJECT_ROOT  # noqa: E402
-from test_backend_api import load_backend_app  # noqa: E402
+from support.backend_app import load_backend_app  # noqa: E402
+from support.fakes import FakeMLEngine, FakePublisher, FakeSupabase  # noqa: E402
+from support.helpers import PROJECT_ROOT  # noqa: E402
 
 FRONTEND = PROJECT_ROOT / "frontend" / "src"
 USER_ID = "00000000-0000-0000-0000-000000000001"

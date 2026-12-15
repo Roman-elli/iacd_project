@@ -15,7 +15,7 @@ import pytest
 TESTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS_DIR))
 
-from helpers import PROJECT_ROOT, make_raw_appointments  # noqa: E402
+from support.helpers import PROJECT_ROOT, make_raw_appointments  # noqa: E402
 
 for sub in ("backend/src", "frontend/src", "mlops", "database", "generator/src", "spark/jobs"):
     sys.path.insert(0, str(PROJECT_ROOT / sub))
@@ -26,7 +26,7 @@ import dotenv  # noqa: E402
 dotenv.load_dotenv = lambda *args, **kwargs: False
 
 # --- Stub do pacote supabase ---
-from fakes import AuthApiError, FakeSupabase, PostgrestAPIError  # noqa: E402
+from support.fakes import AuthApiError, FakeSupabase, PostgrestAPIError  # noqa: E402
 
 supabase_stub = types.ModuleType("supabase")
 supabase_stub.Client = FakeSupabase

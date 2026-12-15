@@ -5,8 +5,8 @@ import pytest
 import core.model_registry
 from core.ml_engine import MLEngine
 from core.observability import DatabaseCheck, logfmt, request_logger
-from fakes import FakeMLEngine, FakePublisher, FakeSupabase
-from test_backend_api import TOKEN, USER_ID, body, db, load_backend_app, post  # noqa: F401 (db é uma fixture)
+from support.backend_app import TOKEN, USER_ID, body, load_backend_app, post
+from support.fakes import FakeMLEngine, FakePublisher, FakeSupabase
 
 
 @pytest.fixture

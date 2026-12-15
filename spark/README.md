@@ -119,16 +119,16 @@ A UI do Spark está no driver enquanto o job corre: `kubectl port-forward -n no-
 
 ## Testes
 
-- [tests/test_spark_monitoring.py](../tests/test_spark_monitoring.py): o que não precisa do Spark. Corre na suite normal.
-- [tests/test_spark_supabase_db.py](../tests/test_spark_supabase_db.py): as opções JDBC. A gravação é testada num
-  Postgres real em [tests/test_database_schema.py](../tests/test_database_schema.py).
-- [tests/test_spark_job.py](../tests/test_spark_job.py) e
-  [tests/test_spark_daily_predictions.py](../tests/test_spark_daily_predictions.py): os jobs com um Spark local e
+- [tests/spark/test_monitoring.py](../tests/spark/test_monitoring.py): o que não precisa do Spark. Corre na suite normal.
+- [tests/spark/test_supabase_db.py](../tests/spark/test_supabase_db.py): as opções JDBC. A gravação é testada num
+  Postgres real em [tests/database/test_schema.py](../tests/database/test_schema.py).
+- [tests/spark/test_event_metrics.py](../tests/spark/test_event_metrics.py) e
+  [tests/spark/test_daily_predictions.py](../tests/spark/test_daily_predictions.py): os jobs com um Spark local e
   dados em memória. O segundo compara cada pontuação com a do backend (`MLEngine` + `build_features`) para os mesmos
   dados. Precisam do Java e do PySpark, por isso fora da imagem fazem skip. Para os correr dentro da imagem, a
   partir da raiz:
 
 ```bash
 docker run --rm --user 0 -v "$PWD:/repo" -w /repo --entrypoint sh noshow-spark:0.2 \
-  -c "pip install -q pytest && python -m pytest --noconftest -p no:cacheprovider tests/test_spark_job.py tests/test_spark_daily_predictions.py"
+  -c "pip install -q pytest && python -m pytest --noconftest -p no:cacheprovider tests/spark/test_event_metrics.py tests/spark/test_daily_predictions.py"
 ```

@@ -5,8 +5,8 @@ from datetime import UTC, date, datetime
 import pytest
 
 import generator as gen
-from helpers import PROJECT_ROOT, make_raw_appointments
 from noshow_shared.events import TOPIC_APPOINTMENTS, TOPIC_OUTCOMES, AppointmentOutcome, AppointmentScheduled
+from support.helpers import PROJECT_ROOT, make_raw_appointments
 
 NOW = datetime(2026, 12, 14, 10, 30, tzinfo=UTC)
 

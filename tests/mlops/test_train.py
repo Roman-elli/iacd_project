@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 from sklearn.linear_model import LogisticRegression
 
-from test_mlops_pipeline import raw_rows
+from support.helpers import raw_rows
 
 
 @pytest.fixture

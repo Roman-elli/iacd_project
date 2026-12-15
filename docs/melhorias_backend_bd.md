@@ -52,7 +52,7 @@ pacientes, consultas e previsões, e pode marcar presenças.
    da data) e "Ler previsões". As vistas usam `security_invoker`, por isso herdam a regra. O `(SELECT auth.uid())` é
    calculado uma vez por query em vez de uma vez por linha.
 
-   Testar em [tests/test_database_schema.py](../tests/test_database_schema.py): um utilizador autenticado **sem** perfil não vê nenhuma linha.
+   Testar em [tests/database/test_schema.py](../tests/database/test_schema.py): um utilizador autenticado **sem** perfil não vê nenhuma linha.
 
 ## 2. Idade congelada → data de nascimento
 

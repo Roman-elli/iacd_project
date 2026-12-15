@@ -1,70 +1,15 @@
 """Testes da rota POST /api/v1/predict-and-save com um Supabase em memória."""
 
-import importlib.util
 import inspect
 import sys
 import types
-from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from core.ml_engine import MLEngine
-from fakes import FakeMLEngine, FakePublisher, FakeSupabase, PostgrestAPIError
-from helpers import PROJECT_ROOT, function_params, required_columns
-
-USER_ID = "00000000-0000-0000-0000-000000000001"
-TOKEN = "token-da-ana"
-EXISTING_PATIENT = dict(
-    patient_id=7,
-    gender="M",
-    age=40,
-    neighbourhood="CENTRO",
-    scholarship=False,
-    hipertension=True,
-    diabetes=False,
-    alcoholism=False,
-    handcap=0,
-)
-NEW_PATIENT = {k: v for k, v in EXISTING_PATIENT.items() if k != "patient_id"}
-
-
-def load_backend_app():
-    # Carregado pelo caminho porque frontend/src também tem um app.py
-    spec = importlib.util.spec_from_file_location("backend_app", PROJECT_ROOT / "backend/src/app.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def body(patient_id=7, new=False, days_ahead=10, patient_data=None, **appointment):
-    return {
-        "patient_id": patient_id,
-        "is_new_patient": new,
-        "patient_data": patient_data,
-        "appointment_data": {
-            # A API conta os dias de espera em UTC
-            "appointment_day": (datetime.now(UTC).date() + timedelta(days=days_ahead)).isoformat(),
-            "sms_received": True,
-            **appointment,
-        },
-    }
-
-
-@pytest.fixture
-def db():
-    fake = FakeSupabase(
-        {
-            "patients": [EXISTING_PATIENT],
-            "appointments": [
-                {"appointment_id": 1, "patient_id": 7, "no_show": True},
-                {"appointment_id": 2, "patient_id": 7, "no_show": False},
-                {"appointment_id": 3, "patient_id": 7, "no_show": None},  # ainda não aconteceu
-                {"appointment_id": 4, "patient_id": 99, "no_show": True},  # outro paciente
-            ],
-        }
-    )
-    fake.add_staff(TOKEN, USER_ID)
-    return fake
+from support.backend_app import EXISTING_PATIENT, NEW_PATIENT, TOKEN, USER_ID, body, load_backend_app, post
+from support.fakes import FakeMLEngine, FakePublisher, FakeSupabase, PostgrestAPIError
+from support.helpers import function_params, required_columns
 
 
 @pytest.fixture
@@ -84,11 +29,6 @@ def client(db, engine, events):
     app = load_backend_app().create_app(db=db, events=events)
     app.config["TESTING"] = True
     return app.test_client()
-
-
-def post(client, payload, token=TOKEN, **kwargs):
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
-    return client.post("/api/v1/predict-and-save", json=payload, headers=headers, **kwargs)
 
 
 def appointments_of(db, patient_id):

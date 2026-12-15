@@ -7,7 +7,7 @@ import uuid
 
 import pytest
 
-from helpers import PROJECT_ROOT
+from support.helpers import PROJECT_ROOT
 
 pgserver = pytest.importorskip("pgserver")
 psycopg = pytest.importorskip("psycopg")

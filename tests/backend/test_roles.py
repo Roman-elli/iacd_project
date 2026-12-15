@@ -6,8 +6,8 @@ import pytest
 
 from core.ml_engine import MLEngine
 from core.observability import request_logger
-from fakes import FakeMLEngine, FakePublisher, FakeSupabase, PostgrestAPIError
-from test_backend_api import EXISTING_PATIENT, body, load_backend_app
+from support.backend_app import EXISTING_PATIENT, body, load_backend_app
+from support.fakes import FakeMLEngine, FakePublisher, FakeSupabase, PostgrestAPIError
 
 USER_ID = "00000000-0000-0000-0000-000000000009"
 TOKEN = "token-do-utilizador"

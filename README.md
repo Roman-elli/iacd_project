@@ -199,7 +199,9 @@ spark/
   jobs/event_metrics.py   job em lote: Kafka → previsões, métricas e drift em Parquet
   jobs/monitoring.py      a parte sem Spark: pontuar, ROC-AUC, PSI e veredicto da NFR-05
 shared/noshow_shared/     código partilhado: features, risco do bairro, eventos do Kafka
-tests/                    pytest
+tests/                    pytest, uma pasta por parte: backend, frontend, database, mlops, shared, generator,
+                          spark, infra (Dockerfiles, compose, versões) e contracts (frontend ↔ backend)
+tests/support/            código de apoio: dados sintéticos, fakes do Supabase e do modelo, app do backend
 infra/k8s/                manifestos do minikube: backend, frontend, Ingress, Kafka, gerador e job Spark
 infra/docker-compose.yml  backend + frontend em contentores; com --profile train, também mlflow + mlops
                           (backend e mlops são construídos a partir da raiz, por causa do shared/)

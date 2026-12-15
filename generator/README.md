@@ -47,4 +47,4 @@ python generator/src/generator.py --bootstrap-servers localhost:9092 --rate 0 --
 
 A imagem é construída a partir da raiz (precisa do `shared/` e do CSV): `docker build -f generator/Dockerfile -t noshow-generator:0.1 .`
 
-Testes: [tests/test_generator.py](../tests/test_generator.py).
+Testes: [tests/generator/test_generator.py](../tests/generator/test_generator.py).

@@ -22,5 +22,3 @@ ignore = ["E501"]
 [tool.ruff.lint.per-file-ignores]
 # O load_dotenv() tem de correr antes de importar os módulos que leem o ambiente
 "backend/src/app.py" = ["E402"]
-# Fixtures do pytest importadas de outro ficheiro de testes e usadas como argumento
-"tests/*" = ["F811"]

@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from api_client import APIClient, BackendError
-from fakes import FakeSupabase
+from support.fakes import FakeSupabase
 
 TOKEN = "token-da-sessao"
 PATIENT = {

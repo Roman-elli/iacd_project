@@ -5,8 +5,8 @@ from datetime import date, timedelta
 import pytest
 
 from core.ml_engine import MLEngine
-from fakes import FakeMLEngine, FakePublisher, FakeSupabase, PostgrestAPIError
-from test_backend_api import TOKEN, USER_ID, load_backend_app
+from support.backend_app import TOKEN, USER_ID, load_backend_app
+from support.fakes import FakeMLEngine, FakePublisher, FakeSupabase, PostgrestAPIError
 
 TODAY = date.today()
 PAST = (TODAY - timedelta(days=3)).isoformat()

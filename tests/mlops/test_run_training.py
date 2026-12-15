@@ -3,7 +3,7 @@
 import pandas as pd
 import pytest
 
-from helpers import make_raw_appointments
+from support.helpers import make_raw_appointments
 
 
 @pytest.fixture

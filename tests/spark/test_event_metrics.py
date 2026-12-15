@@ -2,7 +2,7 @@
 
 Precisa do PySpark e do Java: sem eles, faz skip. Para correr dentro da imagem do Spark (a partir da raiz):
     docker run --rm --user 0 -v "$PWD:/repo" -w /repo --entrypoint sh noshow-spark:0.2 \\
-        -c "pip install -q pytest && python -m pytest --noconftest -p no:cacheprovider tests/test_spark_job.py"
+        -c "pip install -q pytest && python -m pytest --noconftest -p no:cacheprovider tests/spark/test_event_metrics.py"
 Usa o modelo de mlops/results/models (faz skip se não estiver treinado).
 """
 
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "spark" / "jobs"))
 
 pytest.importorskip("pyspark")

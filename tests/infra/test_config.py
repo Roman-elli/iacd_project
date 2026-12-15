@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from helpers import PROJECT_ROOT
+from support.helpers import PROJECT_ROOT
 
 
 def pinned_version(requirements: str, package: str) -> str:

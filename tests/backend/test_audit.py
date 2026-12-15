@@ -3,8 +3,8 @@
 import pytest
 
 from core.ml_engine import MLEngine
-from fakes import FakeMLEngine, FakePublisher, FakeSupabase, PostgrestAPIError
-from test_backend_api import body, load_backend_app
+from support.backend_app import body, load_backend_app
+from support.fakes import FakeMLEngine, FakePublisher, FakeSupabase, PostgrestAPIError
 
 STAFF = {  # token -> (user id, papel)
     "t-rececao": ("00000000-0000-0000-0000-00000000000a", "receptionist"),

@@ -1,29 +1,4 @@
-import pandas as pd
-
-
-def raw_rows(*rows):
-    """Linhas no formato do CSV original. Cada row: (patient, scheduled, appointment, no_show[, age])."""
-    data = []
-    for i, (patient, scheduled, appointment, no_show, *age) in enumerate(rows):
-        data.append(
-            {
-                "PatientId": float(patient),
-                "AppointmentID": i,
-                "Gender": "F",
-                "ScheduledDay": scheduled,
-                "AppointmentDay": appointment,
-                "Age": age[0] if age else 30,
-                "Neighbourhood": "CENTRO",
-                "Scholarship": 0,
-                "Hipertension": 0,
-                "Diabetes": 0,
-                "Alcoholism": 0,
-                "Handcap": 0,
-                "SMS_received": 1,
-                "No-show": no_show,
-            }
-        )
-    return pd.DataFrame(data)
+from support.helpers import raw_rows
 
 
 def test_target_passa_a_booleano(mlops):

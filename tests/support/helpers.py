@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def required_columns(schema_sql: str) -> dict[str, set[str]]:
@@ -56,3 +56,28 @@ def make_raw_appointments(n_rows: int = 400, n_patients: int = 120, seed: int = 
             "No-show": rng.choice(["No", "Yes"], n_rows, p=[0.8, 0.2]),
         }
     )
+
+
+def raw_rows(*rows):
+    """Linhas no formato do CSV original. Cada row: (patient, scheduled, appointment, no_show[, age])."""
+    data = []
+    for i, (patient, scheduled, appointment, no_show, *age) in enumerate(rows):
+        data.append(
+            {
+                "PatientId": float(patient),
+                "AppointmentID": i,
+                "Gender": "F",
+                "ScheduledDay": scheduled,
+                "AppointmentDay": appointment,
+                "Age": age[0] if age else 30,
+                "Neighbourhood": "CENTRO",
+                "Scholarship": 0,
+                "Hipertension": 0,
+                "Diabetes": 0,
+                "Alcoholism": 0,
+                "Handcap": 0,
+                "SMS_received": 1,
+                "No-show": no_show,
+            }
+        )
+    return pd.DataFrame(data)
