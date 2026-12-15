@@ -55,7 +55,7 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 3
           resources:
-            requests: {cpu: 100m, memory: 512Mi}   # ~470 MB com 1 worker e um modelo registado
+            requests: {cpu: 100m, memory: 512Mi}   # ~390 Mi depois de arrancar (1 worker, sem o executor de tarefas)
             limits: {cpu: 500m, memory: 1Gi}
       volumes:
         - name: mlflow-data
