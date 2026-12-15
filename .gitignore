@@ -1,9 +1,45 @@
-**/__pycache__
+# Segredos (o Secret do Kubernetes também se cria a partir do .env)
 .env
-**/results
-.DS_Store
-.pytest_cache
-.venv
-*.egg-info
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Ferramentas de teste e qualidade
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
 .coverage
+.coverage.*
 coverage.xml
+htmlcov/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Gerados pelo treino, pelo MLflow e pelo Spark
+**/results/
+mlruns/
+mlartifacts/
+spark-warehouse/
+metastore_db/
+derby.log
+*.log
+
+# Editores e sistema operativo
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Ficheiros temporários do Office (workbook e Canvas abertos em docs/)
+~$*
