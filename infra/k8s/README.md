@@ -6,6 +6,7 @@ Backend (2 réplicas), frontend, Kafka, gerador e jobs Spark no namespace `no-sh
 |---|---|
 | `namespace.yaml` | Namespace `no-show-predictor` |
 | `models-pvc.yaml` | Volume `models` com os artefactos do modelo, montado só para leitura no backend em `/models` |
+| `mlflow.yaml` | Servidor MLflow (1 réplica, `noshow-mlflow:0.1`): Deployment, Service `mlflow:5000` e volume `mlflow-data` (1 GB) com a base SQLite e os artefactos |
 | `backend.yaml` | Deployment com 2 réplicas, readiness em `/health` (modelo e BD), liveness em `/health/live` e limites de CPU/memória; publica cada consulta criada no Kafka; Service interno `backend:5000` |
 | `frontend.yaml` | Deployment do Streamlit, que chama `http://backend:5000`; Service `frontend:8501` |
 | `ingress.yaml` | Ingress (nginx) que leva tudo para o frontend |
@@ -35,10 +36,12 @@ docker tag infra-backend:latest noshow-backend:0.7
 docker tag infra-frontend:latest noshow-frontend:0.6
 docker build -f generator/Dockerfile -t noshow-generator:0.1 .
 docker build -f spark/Dockerfile -t noshow-spark:0.2 .
+docker build -t noshow-mlflow:0.1 infra/mlflow
 minikube image load noshow-backend:0.7
 minikube image load noshow-frontend:0.6
 minikube image load noshow-generator:0.1
 minikube image load noshow-spark:0.2
+minikube image load noshow-mlflow:0.1
 
 # 3. Namespace, volume do modelo e Secret
 kubectl apply -f infra/k8s/namespace.yaml -f infra/k8s/models-pvc.yaml
@@ -91,6 +94,18 @@ kubectl exec -n no-show-predictor deploy/backend -- python -c \
 kubectl top pods -n no-show-predictor                                          # memória (metrics-server)
 kubectl delete pod -n no-show-predictor -l app=backend --wait=false            # NFR-06: o Deployment repõe as réplicas
 ```
+
+MLflow:
+
+```bash
+kubectl get pods -n no-show-predictor -l app=mlflow            # Ready depois do apply
+kubectl port-forward -n no-show-predictor svc/mlflow 5001:5000   # UI em http://localhost:5001
+kubectl top pod -n no-show-predictor -l app=mlflow             # memória (~390 Mi; o limite é 1 Gi)
+kubectl delete pod -n no-show-predictor -l app=mlflow          # os runs e o registry ficam no volume mlflow-data
+```
+
+O `--allowed-hosts` da imagem só aceita `mlflow:5000` e `localhost:5001`: por isso o port-forward é para a porta 5001
+e as probes do pod enviam `Host: mlflow:5000`.
 
 Kafka:
 

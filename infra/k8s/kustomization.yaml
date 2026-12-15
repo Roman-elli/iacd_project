@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - models-pvc.yaml
+  - mlflow.yaml
   - backend.yaml
   - frontend.yaml
   - ingress.yaml
