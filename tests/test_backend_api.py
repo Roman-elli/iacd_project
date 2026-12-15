@@ -51,7 +51,7 @@ def db():
             {"appointment_id": 4, "patient_id": 99, "no_show": True},  # outro paciente
         ],
     })
-    fake.auth.users[TOKEN] = USER_ID
+    fake.add_staff(TOKEN, USER_ID)
     return fake
 
 

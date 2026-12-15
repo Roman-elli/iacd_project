@@ -1,5 +1,6 @@
 """Testes das páginas Streamlit com streamlit.testing (corre os scripts sem browser)."""
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
@@ -35,8 +36,10 @@ class RecordingApi:
 
 
 def page(name, api, **state):
+    """Corre a página com sessão iniciada; o papel é receptionist, salvo se vier em state."""
     at = AppTest.from_file(str(FRONTEND / name), default_timeout=30)
     at.session_state["user_id"] = USER_ID
+    at.session_state["user_role"] = "receptionist"
     at.session_state["api"] = api
     for key, value in state.items():
         at.session_state[key] = value
@@ -124,7 +127,7 @@ def attendance_api(monkeypatch, day=None):
     # Como na BD real, a vista mostra logo o que se grava na tabela
     db.tables["appointments"] = db.tables["appointment_overview"]
     db.auth.session_token = "token"
-    db.auth.users["token"] = USER_ID
+    db.add_staff("token", USER_ID)
     # O registo passa pelo backend verdadeiro (Flask via WSGI), com a mesma BD em memória
     monkeypatch.setattr(MLEngine, "_instance", FakeMLEngine())
     backend = load_backend_app().create_app(db=db, events=FakePublisher())
@@ -213,3 +216,63 @@ def test_cargo_de_todos_os_papeis_da_bd(schema_sql):
         at = page("app.py", RecordingApi(), user_name="Ana", user_role=role)
         cargo = next(m.value for m in at.markdown if "Cargo:" in m.value)
         assert "Utilizador" not in cargo, role
+
+
+# ---------------------------------------------------------------- Login e papéis
+
+class LoginApi:
+    """Substitui o APIClient no login: o Supabase Auth aceita a password e devolve este perfil."""
+
+    def __init__(self, profile):
+        self.profile = profile
+        self.logged_out = False
+
+    def login(self, email, password):
+        return SimpleNamespace(user=SimpleNamespace(id=USER_ID))
+
+    def get_user_profile(self, user_id):
+        return self.profile
+
+    def logout(self):
+        self.logged_out = True
+
+
+def login(api):
+    at = AppTest.from_file(str(FRONTEND / "app.py"), default_timeout=30)
+    at.session_state["api"] = api
+    at.run()
+    at.text_input[0].input("ana@clinica.pt")
+    at.text_input[1].input("segredo")
+    at.button[0].click().run()
+    return at
+
+
+def test_login_com_perfil_guarda_nome_e_papel():
+    at = login(LoginApi([{"name": "Ana", "role": "doctor"}]))
+    assert not at.exception
+    assert (at.session_state["user_id"], at.session_state["user_name"], at.session_state["user_role"]) == \
+        (USER_ID, "Ana", "doctor")
+
+
+def test_login_sem_perfil_faz_logout_e_nao_entra():
+    api = LoginApi([])
+    at = login(api)
+    assert api.logged_out
+    assert "user_id" not in at.session_state
+    assert at.error[0].value == "Esta conta não tem perfil de funcionário. Fala com o administrador."
+
+
+@pytest.mark.parametrize("name, message", [
+    ("pages/nova_consulta.py", "Só a receção e os administradores podem marcar consultas."),
+    ("pages/registar_presenca.py", "Só a receção e os administradores podem registar presenças."),
+])
+def test_doctor_nao_ve_os_formularios_de_escrita(name, message):
+    at = page(name, RecordingApi(), user_role="doctor")
+    assert not at.exception
+    assert at.warning[0].value == message
+    assert len(at.button) == 0 and len(at.text_input) == 0
+
+
+def test_admin_ve_o_formulario_de_nova_consulta():
+    at = page("pages/nova_consulta.py", RecordingApi(), user_role="admin")
+    assert not at.warning and len(at.text_input) >= 1

@@ -36,7 +36,8 @@ flowchart LR
 ### Como é feita uma previsão
 
 1. O frontend envia `POST /api/v1/predict-and-save` com o token de sessão do Supabase.
-2. O backend valida o token ([api/auth.py](backend/src/api/auth.py)) e os dados ([domain/schemas.py](backend/src/domain/schemas.py)).
+2. O backend valida o token, exige o papel `receptionist` ou `admin` ([api/auth.py](backend/src/api/auth.py)) e valida os
+   dados ([domain/schemas.py](backend/src/domain/schemas.py)).
 3. Vai buscar à BD o paciente, o histórico de presenças (só consultas que já aconteceram) e as estatísticas de faltas
    por bairro (vista `neighbourhood_stats`).
 4. Constrói as mesmas 19 features do treino ([shared/noshow_shared/features.py](shared/noshow_shared/features.py)) e calcula a pontuação
@@ -151,7 +152,7 @@ backend/
   Dockerfile              imagem da API (gunicorn; o modelo entra por volume)
 backend/src/
   app.py                  create_app(): cliente Supabase, MLEngine e rotas
-  api/auth.py             require_auth: valida o token de sessão
+  api/auth.py             require_auth (token e perfil em profiles) e require_role (papéis)
   api/v1_appointments.py  POST /api/v1/predict-and-save
   api/v1_attendance.py    POST /api/v1/attendance
   core/ml_engine.py       carrega os artefactos e prevê
@@ -165,6 +166,7 @@ frontend/
 frontend/src/
   app.py                  login e página inicial
   api_client.py           leituras no Supabase; criação de consultas e presenças no backend
+  roles.py                papéis que marcam consultas e registam presenças
   pages/                  nova_consulta.py, previsoes.py, registar_presenca.py
 generator/
   Dockerfile              imagem do gerador (inclui o CSV do dataset)
@@ -256,8 +258,10 @@ Criar um `.env` na raiz (não vai para o git):
 
 1. No Supabase, SQL Editor: correr [database/schema.sql](database/schema.sql).
 2. Carregar o dataset: `uv run python database/load_data.py` (`--reset` apaga e volta a carregar).
-3. Criar os utilizadores em Authentication → Users e, para cada um, uma linha em `profiles`
-   (`id` = id do utilizador, `name`, `role` ∈ `admin` / `doctor` / `receptionist`).
+3. Em Authentication → Sign In / Providers, desligar *Allow new users to sign up*: as contas são criadas à mão.
+4. Criar os utilizadores em Authentication → Users e, para cada um, uma linha em `profiles`
+   (`id` = id do utilizador, `name`, `role` ∈ `admin` / `doctor` / `receptionist`). Uma conta sem linha em
+   `profiles` não entra na app, não lê nada e o backend recusa-a (ver [Papéis](#papéis)).
 
 ### 5. Treinar o modelo
 
@@ -370,8 +374,9 @@ Cabeçalho `Authorization: Bearer <access_token da sessão Supabase>`.
 | 201 | `{"appointment_id", "probability", "predicted_no_show"}` |
 | 400 | Corpo inválido, data no passado, paciente novo sem dados |
 | 401 | Sem token ou sessão inválida |
+| 403 | Conta sem perfil em `profiles`, ou papel `doctor` |
 | 404 | Paciente existente não encontrado |
-| 409 | Número de paciente já usado, ou perfil do utilizador em falta |
+| 409 | Número de paciente já usado |
 | 500 | Erro interno (o detalhe fica só no log do servidor) |
 
 ### `POST /api/v1/attendance`
@@ -391,6 +396,7 @@ cada consulta gravada publica um `AppointmentOutcome` no tópico `appointment-ou
 | 200 | `{"saved": 1, "ignored": [11]}` |
 | 400 | Corpo inválido, lista vazia ou com mais de 500, consulta repetida |
 | 401 | Sem token ou sessão inválida |
+| 403 | Conta sem perfil em `profiles`, ou papel `doctor` |
 | 500 | Erro interno; `saved` diz quantas ficaram gravadas antes do erro |
 
 ### `GET /health` e `GET /health/live`
@@ -421,7 +427,7 @@ Cada pedido escreve uma linha `key=value` no stdout (`docker logs`, `kubectl log
 
 ```
 2026-12-14 21:54:08,750 INFO request_id=4f1c... method=POST path=/api/v1/predict-and-save status=201 latency_ms=84.2
-user=8b1d... patient_id=7 new_patient=false probability=0.4213 predicted_no_show=false model=LightGBM_20261214
+user=8b1d... role=receptionist patient_id=7 new_patient=false probability=0.4213 predicted_no_show=false model=LightGBM_20261214
 appointment_id=1043
 ```
 
@@ -441,9 +447,27 @@ appointment_id=1043
 | `neighbourhood_stats` | Vista com faltas por bairro (só consultas passadas), usada pelo backend |
 | `create_appointment_with_prediction` | Função transacional; só o backend (service role) a pode chamar |
 
-Com RLS ativo, qualquer utilizador com login lê os dados, mas não escreve: pacientes e consultas são criados pelo
-backend, através da função transacional, e as presenças também passam pelo backend. O backend usa a secret
-key, que ignora o RLS, e por isso exige sempre um token válido.
+Com RLS ativo, só os funcionários (contas com linha em `profiles`) leem os dados, e ninguém escreve pela API:
+pacientes e consultas são criados pelo backend, através da função transacional, e as presenças também passam pelo
+backend. O backend usa a secret key, que ignora o RLS, e por isso exige sempre um token válido e aplica os papéis.
+
+### Papéis
+
+| Ação | `admin` | `doctor` | `receptionist` | Onde é aplicado |
+|---|---|---|---|---|
+| Ler pacientes, consultas e previsões | sim | sim | sim | RLS: `(SELECT staff_role()) IS NOT NULL` |
+| Marcar consulta | sim | não | sim | Backend: `@require_role(*FRONT_DESK)` |
+| Registar presenças | sim | não | sim | Backend: `@require_role(*FRONT_DESK)` |
+
+- `staff_role()` devolve o papel de quem faz o pedido, ou `NULL` se a conta não tiver perfil: uma conta criada com o
+  signup aberto por engano não lê nada. É `SECURITY DEFINER` para ler `profiles` sem passar pelo RLS; o `anon` não a
+  pode chamar.
+- `profiles` só tem política de leitura do próprio perfil: ninguém cria o seu perfil nem muda o seu papel pela API.
+- O frontend recusa no login uma conta sem perfil e, para o `doctor`, não mostra os formulários de Nova consulta e
+  Registar presença. É só para não mostrar um formulário que ia falhar: quem decide são o RLS e o backend.
+- O backend lê o papel em `profiles` a cada pedido de escrita (mais uma ida à BD por pedido). A
+  alternativa sem esse custo é pôr o papel no JWT com um Custom Access Token Hook do Supabase.
+- O papel aparece na linha de log de cada pedido (`role=...`).
 
 ## Dataset e licença
 

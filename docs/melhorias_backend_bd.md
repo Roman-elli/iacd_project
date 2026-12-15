@@ -6,10 +6,10 @@ ponto 1 deve ser feito **antes da defesa**; o resto entra como lacuna conhecida 
 
 | # | Onde | Problema | Gravidade | Quando |
 |---|---|---|---|---|
-| 1 | Supabase / RLS | Qualquer conta criada no Supabase Auth lê todos os pacientes | **Crítico** | Antes da defesa |
+| 1 | Supabase / RLS | Qualquer conta criada no Supabase Auth lê todos os pacientes | **Crítico** | **Feito a 15/12** (falta desligar o signup no dashboard) |
 | 2 | BD + backend | A idade do paciente fica congelada na BD | Médio | Depois |
 | 3 | Backend | Os dados clínicos de um paciente existente nunca se atualizam | Médio | Depois |
-| 4 | Backend | Os papéis (`admin`/`doctor`/`receptionist`) não têm efeito | Médio (lacuna assumida) | Depois, com a auditoria |
+| 4 | Backend | Os papéis (`admin`/`doctor`/`receptionist`) não têm efeito | Médio (lacuna assumida) | **Feito a 15/12** |
 | 5 | Backend | `MLEngine(models_dir="")` na rota depende de o `app.py` já o ter criado | Baixo | Quando houver tempo |
 | 6 | BD | `neighbourhood_stats` agrega as 110 mil consultas em cada pedido | Baixo (hoje) | Quando os dados crescerem |
 | 7 | BD | `ON DELETE CASCADE` apaga as previsões com o paciente | A decidir | Com a auditoria |
@@ -17,7 +17,7 @@ ponto 1 deve ser feito **antes da defesa**; o resto entra como lacuna conhecida 
 | 9 | Frontend | Uma presença registada não se pode corrigir | Médio | Depois |
 | 10 | Frontend | Um número de paciente mal escrito cria a consulta para outra pessoa, sem aviso | Médio | Depois |
 | 11 | Frontend | O bairro é texto livre: uma gralha cria um bairro "novo" | Médio | Depois |
-| 12 | Frontend | Uma conta sem perfil em `profiles` consegue entrar | Baixo | Com o ponto 1 |
+| 12 | Frontend | Uma conta sem perfil em `profiles` consegue entrar | Baixo | **Feito a 15/12** |
 | 13 | Frontend | Erros de leitura e sessão expirada não são tratados | Baixo | Depois |
 | 14 | Frontend | Um erro na marcação apaga o formulário | Baixo | Depois |
 | 15 | Frontend | "Só consultas futuras" filtra, na verdade, consultas por registar | Baixo | 5 min, quando quiserem |
@@ -25,6 +25,9 @@ ponto 1 deve ser feito **antes da defesa**; o resto entra como lacuna conhecida 
 ---
 
 ## 1. RLS: "tem login, vê tudo" (crítico)
+
+> **Feito a 15/12**, com a função `staff_role()` em vez do `EXISTS` abaixo (ver README, [Papéis](../README.md#papéis)).
+> Falta o passo 1, que é no dashboard do Supabase.
 
 **Problema.** As políticas de leitura são `TO authenticated USING (true)`
 ([schema.sql:142-170](../database/schema.sql#L142-L170)): basta ter conta no Supabase Auth. Por omissão, o Supabase
@@ -93,6 +96,9 @@ PATCH /api/v1/patients/<patient_id>     @require_auth, corpo validado com Patien
 E, no frontend, um botão "Atualizar dados do paciente" no formulário de nova consulta. Faz sentido juntar com o ponto 2.
 
 ## 4. Papéis sem efeito
+
+> **Feito a 15/12:** `receptionist` e `admin` marcam e registam presenças; o `doctor` só lê. O backend aplica-o com
+> `@require_role` e o frontend esconde os formulários (ver README, [Papéis](../README.md#papéis)).
 
 **Problema.** `profiles.role` existe, mas nem o backend nem o RLS o leem: um `doctor` pode fazer o mesmo que um
 `receptionist`.
@@ -181,6 +187,8 @@ a média global. Os dados ficam partidos em dois nomes para o mesmo sítio.
 "Outro" para os bairros novos.
 
 ## 12. Login sem perfil
+
+> **Feito a 15/12:** o login faz `logout()` e mostra o erro; o backend responde 403 a uma conta sem perfil.
 
 **Problema.** Se o utilizador não tiver linha em `profiles`, a app deixa entrar como `receptionist`
 ([app.py:46](../frontend/src/app.py#L46)), mas o backend recusa as marcações dessa pessoa (`created_by` referencia

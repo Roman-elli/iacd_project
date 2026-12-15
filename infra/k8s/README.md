@@ -30,12 +30,12 @@ minikube addons enable metrics-server
 
 # 2. Imagens: construídas no Docker e carregadas no minikube (que usa containerd e não as vê)
 docker compose -f infra/docker-compose.yml build backend frontend
-docker tag infra-backend:latest noshow-backend:0.4
-docker tag infra-frontend:latest noshow-frontend:0.2
+docker tag infra-backend:latest noshow-backend:0.5
+docker tag infra-frontend:latest noshow-frontend:0.3
 docker build -f generator/Dockerfile -t noshow-generator:0.1 .
 docker build -f spark/Dockerfile -t noshow-spark:0.1 .
-minikube image load noshow-backend:0.4
-minikube image load noshow-frontend:0.2
+minikube image load noshow-backend:0.5
+minikube image load noshow-frontend:0.3
 minikube image load noshow-generator:0.1
 minikube image load noshow-spark:0.1
 
@@ -72,8 +72,8 @@ Alternativa: `minikube tunnel` num terminal à parte e a app fica em http://127.
 
 ```bash
 docker compose -f infra/docker-compose.yml build backend      # ou frontend
-docker tag infra-backend:latest noshow-backend:0.5          # versão nova: subir também a tag em backend.yaml
-minikube image load noshow-backend:0.5
+docker tag infra-backend:latest noshow-backend:0.6          # versão nova: subir também a tag em backend.yaml
+minikube image load noshow-backend:0.6
 kubectl apply -k infra/k8s
 ```
 

@@ -2,6 +2,7 @@ import streamlit as st
 from datetime import date
 
 from api_client import BackendError
+from roles import FRONT_DESK
 
 if "user_id" not in st.session_state:
     st.switch_page("app.py")
@@ -9,6 +10,11 @@ if "user_id" not in st.session_state:
 api = st.session_state.api
 
 st.header("Nova consulta")
+# O backend recusa (403) quem não tem um destes papéis; aqui só se evita mostrar um formulário que ia falhar
+if st.session_state.get("user_role") not in FRONT_DESK:
+    st.warning("Só a receção e os administradores podem marcar consultas.")
+    st.stop()
+
 st.caption("A pontuação de risco de falta é calculada pelo modelo no momento da marcação.")
 
 is_new_patient = st.toggle("Paciente novo")

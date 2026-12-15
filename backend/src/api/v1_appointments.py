@@ -3,7 +3,7 @@ from flask import Blueprint, current_app, g, request, jsonify
 from supabase import PostgrestAPIError
 from pydantic import ValidationError
 
-from api.auth import require_auth
+from api.auth import FRONT_DESK, require_auth, require_role
 from noshow_shared.events import TOPIC_APPOINTMENTS, AppointmentScheduled, PatientData
 from noshow_shared.features import build_features
 from core.ml_engine import MLEngine
@@ -33,6 +33,7 @@ def publish_scheduled(*, patient: dict, **fields) -> None:
 
 @appointments_bp.route('/predict-and-save', methods=['POST'])
 @require_auth
+@require_role(*FRONT_DESK)
 def predict_and_save():
     # 1. Validar estrutura dos dados (Pydantic)
     body = request.get_json(silent=True)
