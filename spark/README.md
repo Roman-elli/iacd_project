@@ -102,6 +102,10 @@ O log do driver mostra a tabela das métricas e a do *drift*.
 gerador não, porque o tempo dele está comprimido. Com o gerador sempre ligado, 30 dias são cerca de 5 milhões de
 marcações para ler em cada corrida, o que não foi testado: convém pausá-lo quando não faz falta.
 
+**Espaço:** estimado com mensagens reais do gerador, cada consulta ocupa ~700 bytes (marcação ~480, resultado ~215).
+Quase não comprimem, porque a 2 por segundo seguem uma a uma. 30 dias do gerador sempre ligado são ~3,6 GB, ou até
+~4,4 GB, porque o Kafka apaga ficheiros inteiros, com até 7 dias de mensagens cada. Daí o volume de 6 GB.
+
 ### Como corre no Kubernetes
 
 O pod do CronJob é o driver: `spark-submit --master k8s://... --deploy-mode client`. O driver pede ao Kubernetes
