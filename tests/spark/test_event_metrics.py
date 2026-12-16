@@ -1,7 +1,7 @@
 """Job Spark de métricas (spark/jobs/event_metrics.py), com um Spark local e eventos em memória em vez do Kafka.
 
 Precisa do PySpark e do Java: sem eles, faz skip. Para correr dentro da imagem do Spark (a partir da raiz):
-    docker run --rm --user 0 -v "$PWD:/repo" -w /repo --entrypoint sh noshow-spark:0.3 \\
+    docker run --rm --user 0 -v "$PWD:/repo" -w /repo --entrypoint sh noshow-spark:0.4 \\
         -c "pip install -q pytest && python -m pytest --noconftest -p no:cacheprovider tests/spark/test_event_metrics.py"
 Usa o modelo de mlops/results/models (faz skip se não estiver treinado).
 """
@@ -76,8 +76,8 @@ def outcome(appointment_id, no_show, recorded_at=NOW):
     return AppointmentOutcome(appointment_id=appointment_id, no_show=no_show, recorded_at=recorded_at).model_dump_json()
 
 
-def raw(spark, messages):
-    return spark.createDataFrame([(m,) for m in messages], "json STRING")
+def raw(spark, messages, received_at=NOW):
+    return spark.createDataFrame([(m, received_at) for m in messages], "json STRING, received_at TIMESTAMP")
 
 
 # --- leitura ---
@@ -195,6 +195,19 @@ def test_mesma_distribuicao_sem_drift_e_horas_novas_com_drift(spark):
     assert rows[("generator", "scheduled_hour")].status == "estável"
     assert rows[("app", "scheduled_hour")].status == "drift"
     assert rows[("app", "age_group")].psi == pytest.approx(0)
+
+
+def test_drift_conta_as_marcacoes_pela_chegada_e_nao_pela_data(spark):
+    """O gerador data as marcações até 7 dias atrás: todas as que chegaram na janela contam, e só essas."""
+    week = [scheduled(i, scheduled_at=NOW - timedelta(days=1 + i % 7)) for i in range(1, 71)]
+    since = TODAY - timedelta(days=6)
+    reference = job.parse_appointments(raw(spark, week))
+    old = raw(spark, [scheduled(100 + i) for i in range(50)], received_at=NOW - timedelta(days=8))
+    appointments = job.parse_appointments(raw(spark, week).unionByName(old))
+    rows = {r.feature: r for r in job.drift(spark, appointments, reference, since=since).collect()}
+    assert rows["scheduled_weekday"].n_current == 70
+    assert rows["scheduled_weekday"].psi == pytest.approx(0)
+    assert rows["appointment_weekday"].psi == pytest.approx(0)
 
 
 def test_dataset_de_referencia_tem_as_colunas_do_perfil(spark):
