@@ -92,6 +92,11 @@ jobs:
           pip install -r mlops/requirements.txt ./shared
           cd mlops && python -m src.run_training --models LightGBM --n-trials 2 --no-mlflow
 
+      # Com conta, o Docker Hub não aplica o limite partilhado dos runners (moby/buildkit e imagens base)
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: docker/setup-buildx-action@v3
       # A mesma cache do job docker (matriz spark), por isso só reconstrói o que mudou
       - name: Imagem do Spark
@@ -141,6 +146,11 @@ jobs:
     name: docker (${{ matrix.image }})
     steps:
       - uses: actions/checkout@v4
+      # Com conta, o Docker Hub não aplica o limite partilhado dos runners (moby/buildkit e imagens base)
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
