@@ -81,6 +81,8 @@ continua a ser a fonte de verdade da app; o Kafka é uma cópia dos aconteciment
 - A chave da mensagem é o hospital, por isso os eventos de um hospital ficam por ordem na mesma partição. Cada tópico
   tem 3 partições e o produtor escolhe-a pelo CRC32 da chave: a partição 0 recebe o hospital 7, a 1 os hospitais
   2 a 6, e a 2 os hospitais 0 e 1. Com menos de 7 hospitais, a partição 0 fica vazia.
+- O Kafka guarda as mensagens 30 dias, para a marcação ainda lá estar quando chega o resultado
+  ([porquê](spark/README.md#quanto-tempo-guarda-o-kafka)).
 - O backend nunca falha um pedido por causa do Kafka: se não conseguir publicar, regista no log e segue. O gerador,
   pelo contrário, espera que o Kafka recupere.
 - Comandos para ver os eventos: [infra/k8s/README.md](infra/k8s/README.md#verificar).

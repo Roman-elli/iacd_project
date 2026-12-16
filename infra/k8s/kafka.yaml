@@ -42,6 +42,9 @@ spec:
             - {name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR, value: "1"}
             - {name: KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS, value: "0"}
             - {name: KAFKA_AUTO_CREATE_TOPICS_ENABLE, value: "false"}   # só os tópicos do kafka-topics Job
+            # 30 dias (o normal são 7): uma marcação tem de cá estar quando chega o seu resultado, e no dataset
+            # 36% das consultas são marcadas com mais de 7 dias de antecedência (com mais de 30, 9%)
+            - {name: KAFKA_LOG_RETENTION_HOURS, value: "720"}
             - {name: KAFKA_LOG_DIRS, value: "/var/lib/kafka/data"}
             - {name: KAFKA_HEAP_OPTS, value: "-Xms512m -Xmx512m"}
           volumeMounts:
@@ -63,7 +66,7 @@ spec:
         accessModes: ["ReadWriteOnce"]
         resources:
           requests:
-            storage: 2Gi
+            storage: 4Gi   # o gerador sempre ligado produz ~100 MB por dia, antes de comprimir
 ---
 # Endereço estável do pod (exigido pelo StatefulSet)
 apiVersion: v1

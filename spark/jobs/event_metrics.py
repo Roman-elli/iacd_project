@@ -1,6 +1,6 @@
 """Job Spark em lote sobre os eventos do Kafka (FR-07, NFR-05).
 
-Lê os tópicos appointments e appointment-outcomes do início ao fim (o Kafka guarda 7 dias), junta cada marcação
+Lê os tópicos appointments e appointment-outcomes do início ao fim (o Kafka guarda 30 dias), junta cada marcação
 ao seu resultado, pontua as marcações que chegaram sem previsão (as do gerador) e calcula as métricas do modelo
 e o drift das entradas. Cada corrida reescreve tudo, em Parquet:
 
