@@ -48,7 +48,8 @@ kubectl logs -n no-show-predictor job/spark-daily-predictions-manual -f
 
 ### O que faz
 
-1. Lê tudo o que os tópicos `appointments` e `appointment-outcomes` ainda guardam (o Kafka guarda 7 dias).
+1. Lê tudo o que os tópicos `appointments` e `appointment-outcomes` ainda guardam (o Kafka guarda 30 dias; ver [Quanto tempo
+   guarda o Kafka](#quanto-tempo-guarda-o-kafka)).
 2. Uma linha por consulta. Se houver vários resultados, fica o último (uma presença pode ser corrigida na app).
 3. Pontua as consultas que chegaram sem previsão, ou seja, as do gerador:
    - modelo: o do volume `models`, o mesmo do backend;
@@ -81,6 +82,25 @@ Cada corrida reescreve os Parquet em `/data/event-metrics` (volume `spark-data`)
 | `drift` | Origem × variável: PSI e estado |
 
 O log do driver mostra a tabela das métricas e a do *drift*.
+
+### Quanto tempo guarda o Kafka
+
+30 dias (`KAFKA_LOG_RETENTION_HOURS` em [kafka.yaml](../infra/k8s/kafka.yaml)). São duas contas diferentes:
+
+- **Drift:** bastavam 7 dias. Só usa as marcações, sem esperar pelo resultado, e compara-as sempre com o treino.
+- **Métricas do modelo:** a marcação tem de ainda cá estar quando chega o seu resultado. Contas feitas no dataset:
+
+  | O Kafka guarda | Consultas marcadas com mais antecedência do que isso |
+  |---|---|
+  | 7 dias | 36,0% |
+  | 30 dias | 9,4% |
+  | 60 dias | 1,9% |
+
+  Nas marcadas com mais de 7 dias falta-se 32% das vezes, contra 13,5% nas outras: perdê-las enviesava as métricas.
+
+**Limites:** as consultas da app marcadas com mais de 30 dias podem ficar fora das métricas (na BD estão sempre). As do
+gerador não, porque o tempo dele está comprimido. Com o gerador sempre ligado, 30 dias são cerca de 5 milhões de
+marcações para ler em cada corrida, o que não foi testado: convém pausá-lo quando não faz falta.
 
 ### Como corre no Kubernetes
 

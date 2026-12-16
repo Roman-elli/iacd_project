@@ -11,7 +11,7 @@ Backend (2 réplicas), frontend, Kafka, gerador e jobs Spark no namespace `no-sh
 | `backend.yaml` | Deployment com 2 réplicas, readiness em `/health` (modelo e BD), liveness em `/health/live` e limites de CPU/memória; publica cada consulta criada no Kafka; Service interno `backend:5000` |
 | `frontend.yaml` | Deployment do Streamlit, que chama `http://backend:5000`; Service `frontend:8501` |
 | `ingress.yaml` | Ingress (nginx) que leva tudo para o frontend |
-| `kafka.yaml` | Kafka com 1 broker em modo KRaft (StatefulSet, heap de 512 MB, volume de 2 GB); os clientes usam `kafka:9092` |
+| `kafka.yaml` | Kafka com 1 broker em modo KRaft (StatefulSet, heap de 512 MB, volume de 4 GB, guarda as mensagens 30 dias); os clientes usam `kafka:9092` |
 | `kafka-topics.yaml` | Job que cria os tópicos `appointments` e `appointment-outcomes` (3 partições cada) |
 | `generator.yaml` | Deployment do gerador: 2 marcações/s dos hospitais 1..7 e os resultados, 10 s por dia de antecedência (ver [generator/](../../generator/)) |
 | `spark-event-metrics.yaml` | CronJob diário (3h UTC) do job Spark que lê o Kafka: previsões, métricas e drift em Parquet no volume `spark-data`; ServiceAccount e Role para o driver criar o pod do executor (ver [spark/](../../spark/)) |
@@ -146,6 +146,15 @@ kubectl exec -it -n no-show-predictor kafka-0 -- /opt/kafka/bin/kafka-console-co
   --bootstrap-server kafka:9092 --topic appointments --from-beginning   # ver os eventos a chegar (útil na demo)
 kubectl exec -n no-show-predictor kafka-0 -- /opt/kafka/bin/kafka-get-offsets.sh \
   --bootstrap-server kafka:9092 --topic-partitions appointments,appointment-outcomes   # mensagens por partição
+```
+
+O Kubernetes não deixa mudar o volume de um StatefulSet que já existe. Num cluster criado quando o `kafka.yaml` pedia
+2 GB, o `kubectl apply -k infra/k8s` dá erro no `kafka` até se apagar o StatefulSet (uma vez). O volume e as mensagens
+ficam, e o volume continua a dizer 2 GB:
+
+```bash
+kubectl delete statefulset kafka -n no-show-predictor
+kubectl apply -k infra/k8s
 ```
 
 Gerador:
