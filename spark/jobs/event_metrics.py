@@ -7,7 +7,7 @@ e o drift das entradas. Cada corrida reescreve tudo, em Parquet:
     <output>/predictions     uma linha por consulta: previsão (da app ou do Spark) e resultado, se já houver
     <output>/metrics_daily   por dia do resultado, modelo e origem: matriz de confusão, precisão, recall, F1, ROC-AUC
     <output>/metrics_window  últimos --window-days dias, por modelo e origem (e por hospital), contra o teste do modelo
-    <output>/drift           PSI de cada variável de entrada nos últimos --window-days dias face ao dataset do treino
+    <output>/drift           PSI de cada variável de entrada (marcações chegadas nos últimos --window-days dias) face ao dataset do treino
 
 Uso (dentro da imagem noshow-spark; no Kubernetes, ver infra/k8s/spark-event-metrics.yaml):
     spark-submit --master local[2] /opt/app/event_metrics.py --bootstrap-servers kafka:9092
@@ -70,7 +70,7 @@ DRIFT_FEATURES = [
 
 
 def read_topic(spark: SparkSession, bootstrap_servers: str, topic: str) -> DataFrame:
-    """Todas as mensagens que o tópico ainda guarda, como texto JSON (coluna json)."""
+    """Todas as mensagens que o tópico ainda guarda: o texto JSON e quando chegaram ao Kafka (received_at)."""
     return (
         spark.read.format("kafka")
         .option("kafka.bootstrap.servers", bootstrap_servers)
@@ -78,13 +78,13 @@ def read_topic(spark: SparkSession, bootstrap_servers: str, topic: str) -> DataF
         .option("startingOffsets", "earliest")
         .option("endingOffsets", "latest")
         .load()
-        .select(F.col("value").cast("string").alias("json"))
+        .select(F.col("value").cast("string").alias("json"), F.col("timestamp").alias("received_at"))
     )
 
 
 def parse_appointments(raw: DataFrame) -> DataFrame:
     """Uma linha por consulta. Mensagens que não são uma marcação válida ficam de fora."""
-    events = raw.select(F.from_json("json", APPOINTMENT_SCHEMA).alias("e")).select("e.*")
+    events = raw.select(F.from_json("json", APPOINTMENT_SCHEMA).alias("e"), "received_at").select("e.*", "received_at")
     return (
         events.select(
             "appointment_id",
@@ -98,6 +98,7 @@ def parse_appointments(raw: DataFrame) -> DataFrame:
             "probability",
             "model_name",
             "predicted_no_show",
+            "received_at",
         )
         .where(
             F.col("appointment_id").isNotNull()
@@ -297,8 +298,12 @@ def read_reference(spark: SparkSession, path: str) -> DataFrame:
 
 
 def drift(spark: SparkSession, appointments: DataFrame, reference: DataFrame, *, since: date) -> DataFrame:
-    """PSI de cada variável, por origem, entre as marcações recentes e o dataset do treino."""
-    recent = appointments.where(F.to_date("scheduled_at") >= F.lit(since))
+    """PSI de cada variável, por origem, entre as marcações recentes e o dataset do treino.
+
+    Recentes = chegaram ao Kafka desde since. Não se usa o scheduled_at: o gerador data as marcações até 7 dias
+    atrás, e cortar por essa data tirava alguns dias da semana da amostra (drift falso).
+    """
+    recent = appointments.where(F.to_date("received_at") >= F.lit(since))
     ref_counts = category_counts(input_profile(reference), [])
     cur_counts = category_counts(input_profile(recent), ["source"])
     rows = []

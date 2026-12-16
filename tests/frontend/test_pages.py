@@ -371,6 +371,14 @@ def test_auditoria_mostra_quem_viu_o_que(monkeypatch):
     ]
 
 
+def test_auditoria_mostra_a_verificacao_de_um_paciente(monkeypatch):
+    patient = {"patient_id": 1, "gender": "F", "age": 30, "neighbourhood": "CENTRO"}
+    api = backend_api(monkeypatch, {"patients": [patient]}, role="admin")
+    api.get_patient(1)
+    at = page("pages/auditoria.py", api, user_role="admin")
+    assert at.dataframe[0].value["action"].tolist() == ["Verificou paciente"]
+
+
 def test_auditoria_filtra_por_paciente(monkeypatch):
     api = backend_api(monkeypatch, {"appointments": OVERVIEW, "appointment_overview": OVERVIEW}, role="admin")
     page("pages/previsoes.py", api, user_role="admin")

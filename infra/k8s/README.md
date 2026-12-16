@@ -34,15 +34,15 @@ minikube addons enable metrics-server
 # 2. Imagens: construídas no Docker e carregadas no minikube (que usa containerd e não as vê)
 docker compose -f infra/docker-compose.yml build backend frontend
 docker tag infra-backend:latest noshow-backend:0.9
-docker tag infra-frontend:latest noshow-frontend:0.7
+docker tag infra-frontend:latest noshow-frontend:0.8
 docker build -f generator/Dockerfile -t noshow-generator:0.2 .
-docker build -f spark/Dockerfile -t noshow-spark:0.3 .
+docker build -f spark/Dockerfile -t noshow-spark:0.4 .
 docker build -t noshow-mlflow:0.1 infra/mlflow
 docker build -f mlops/Dockerfile -t noshow-mlops:0.1 .
 minikube image load noshow-backend:0.9
-minikube image load noshow-frontend:0.7
+minikube image load noshow-frontend:0.8
 minikube image load noshow-generator:0.2
-minikube image load noshow-spark:0.3
+minikube image load noshow-spark:0.4
 minikube image load noshow-mlflow:0.1
 minikube image load noshow-mlops:0.1
 

@@ -2,7 +2,7 @@
 Supabase. A pontuação tem de ser a mesma que o backend daria com o que se sabe hoje (MLEngine + build_features).
 
 Precisa do PySpark e do Java: sem eles, faz skip. Para correr dentro da imagem do Spark (a partir da raiz):
-    docker run --rm --user 0 -v "$PWD:/repo" -w /repo --entrypoint sh noshow-spark:0.3 \\
+    docker run --rm --user 0 -v "$PWD:/repo" -w /repo --entrypoint sh noshow-spark:0.4 \\
         -c "pip install -q pytest && python -m pytest --noconftest -p no:cacheprovider tests/spark/test_daily_predictions.py"
 Usa o modelo de mlops/results/models (faz skip se não estiver treinado).
 """

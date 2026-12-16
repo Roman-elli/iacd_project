@@ -15,6 +15,7 @@ ACTIONS = {
     "view_predictions": "Viu previsões",
     "view_pending_attendance": "Viu consultas por registar",
     "view_audit": "Viu a auditoria",
+    "view_patient": "Verificou paciente",
 }
 
 st.header("Auditoria")

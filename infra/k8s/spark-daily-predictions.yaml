@@ -23,7 +23,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: driver
-              image: noshow-spark:0.3   # construída localmente e carregada com "minikube image load"
+              image: noshow-spark:0.4   # construída localmente e carregada com "minikube image load"
               imagePullPolicy: IfNotPresent
               env:
                 - name: POD_IP
@@ -41,7 +41,7 @@ spec:
                 - --conf=spark.driver.host=$(POD_IP)
                 - --conf=spark.kubernetes.driver.pod.name=$(POD_NAME)
                 - --conf=spark.kubernetes.namespace=no-show-predictor
-                - --conf=spark.kubernetes.container.image=noshow-spark:0.3
+                - --conf=spark.kubernetes.container.image=noshow-spark:0.4
                 - --conf=spark.kubernetes.container.image.pullPolicy=IfNotPresent
                 - --conf=spark.kubernetes.executor.podNamePrefix=daily-predictions
                 - --conf=spark.executor.instances=1

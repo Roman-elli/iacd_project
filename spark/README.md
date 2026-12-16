@@ -38,7 +38,7 @@ o modelo de 27/10, passou de 0,6665 para 0,6872 com o modelo atual.
 ```bash
 # Fora do cluster, com o .env da raiz e o modelo local (a partir da raiz):
 docker run --rm --env-file .env -v "$PWD/mlops/results/models:/models:ro" \
-  --entrypoint /opt/spark/bin/spark-submit noshow-spark:0.3 --master "local[2]" /opt/app/daily_predictions.py --dry-run
+  --entrypoint /opt/spark/bin/spark-submit noshow-spark:0.4 --master "local[2]" /opt/app/daily_predictions.py --dry-run
 # No cluster, sem esperar pelas 2h:
 kubectl create job -n no-show-predictor --from=cronjob/spark-daily-predictions spark-daily-predictions-manual
 kubectl logs -n no-show-predictor job/spark-daily-predictions-manual -f
@@ -66,8 +66,9 @@ kubectl logs -n no-show-predictor job/spark-daily-predictions-manual -f
    | `sem referência` | Previsões de um modelo que já não é o atual |
    | `ok` | Nenhuma das anteriores |
 
-6. *Drift*: PSI de 7 variáveis de entrada nas marcações dos últimos 7 dias, face ao dataset do treino (o CSV vai na
-   imagem). As variáveis são o género, a faixa etária, a espera, o SMS, a hora e o dia da marcação, e o dia da consulta.
+6. *Drift*: PSI de 7 variáveis de entrada nas marcações que chegaram ao Kafka nos últimos 7 dias, face ao dataset do
+   treino (o CSV vai na imagem). Conta a data de chegada e não a da marcação, porque o gerador data as marcações até
+   7 dias atrás. As variáveis são o género, a faixa etária, a espera, o SMS, a hora e o dia da marcação, e o dia da consulta.
    Classificação: abaixo de 0,1 `estável`, de 0,1 a 0,2 `moderado`, a partir de 0,2 `drift`.
 
 Cada corrida reescreve os Parquet em `/data/event-metrics` (volume `spark-data`):
@@ -94,8 +95,8 @@ Java e o `entrypoint.sh` que os pods dos executores usam. O conector Kafka (`spa
 do Postgres vêm do Maven Central; o psycopg, do PyPI.
 
 ```bash
-docker build -f spark/Dockerfile -t noshow-spark:0.3 .     # a partir da raiz
-minikube image load noshow-spark:0.3
+docker build -f spark/Dockerfile -t noshow-spark:0.4 .     # a partir da raiz
+minikube image load noshow-spark:0.4
 kubectl apply -k infra/k8s
 kubectl create job -n no-show-predictor --from=cronjob/spark-event-metrics spark-event-metrics-manual   # correr já
 kubectl get pods -n no-show-predictor -w                    # o pod do executor aparece e desaparece
@@ -115,8 +116,9 @@ A UI do Spark está no driver enquanto o job corre: `kubectl port-forward -n no-
   0,733). Veredicto: `ok`.
 - **Drift:** a hora e o dia da semana da marcação, e o dia da semana da consulta, deram `drift`, porque o gerador
   marcava tudo "agora" (a qualquer hora e em qualquer dia) e o dataset tem horários de clínica. Desde a #39, o gerador
-  mantém a hora e os dias da semana originais e as 7 variáveis ficam `estável` (PSI ~0 numa simulação de 20 mil
-  marcações). Assim, um `drift` passa a indicar uma mudança real nos dados.
+  mantém a hora e os dias da semana originais. Faltava um passo: o job escolhia as marcações recentes pela data da
+  marcação e deixava de fora parte das do gerador, o que ainda dava `drift` falso no dia da semana (PSI de 1,2 a 1,5
+  às 3h, em simulação). Agora escolhe-as pela chegada ao Kafka, e o PSI dessa variável fica em ~0 na mesma simulação.
 
 ## Testes
 
@@ -130,6 +132,6 @@ A UI do Spark está no driver enquanto o job corre: `kubectl port-forward -n no-
   correr dentro da imagem, a partir da raiz (com um modelo em `mlops/results/models`):
 
 ```bash
-docker run --rm --user 0 -v "$PWD:/repo" -w /repo --entrypoint sh noshow-spark:0.3 \
+docker run --rm --user 0 -v "$PWD:/repo" -w /repo --entrypoint sh noshow-spark:0.4 \
   -c "pip install -q pytest && python -m pytest --noconftest -p no:cacheprovider tests/spark/test_event_metrics.py tests/spark/test_daily_predictions.py"
 ```
