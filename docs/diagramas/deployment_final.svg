@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900" font-family="Arial, Helvetica, sans-serif">
+<rect width="1400" height="900" fill="#ffffff"/>
+<rect x="160" y="62" width="1000" height="824" rx="18" fill="#dceaf8" stroke="#3b5bdb" stroke-width="2"/>
+<text x="184" y="94" font-size="17" fill="#1e293b" text-anchor="start" font-weight="700">Cluster Kubernetes · minikube</text>
+<text x="490" y="94" font-size="15" fill="#1e293b" text-anchor="start">namespace no-show-predictor</text>
+<rect x="14" y="150" width="116" height="70" rx="12" fill="#e2e8f0"/>
+<text x="28" y="175" font-size="16" fill="#1e293b" text-anchor="start" font-weight="700">Utilizadores</text>
+<text x="28" y="196" font-size="13" fill="#1e293b" text-anchor="start">browser</text>
+<polyline points="130,185 188,185" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="188,185 176,191 176,179" fill="#1e293b"/>
+<text x="145" y="177" font-size="13" fill="#1e293b" text-anchor="middle"><tspan font-weight="700">I-01</tspan></text>
+<rect x="190" y="130" width="120" height="110" rx="12" fill="#e6f6da" stroke="#5bbf6f" stroke-width="2"/>
+<text x="204" y="155" font-size="16" fill="#1e293b" text-anchor="start" font-weight="700">Ingress</text>
+<text x="204" y="176" font-size="13" fill="#1e293b" text-anchor="start">nginx</text>
+<text x="204" y="194" font-size="13" fill="#1e293b" text-anchor="start">única entrada</text>
+<text x="204" y="212" font-size="13" fill="#1e293b" text-anchor="start">de fora</text>
+<polyline points="310,185 358,185" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="358,185 346,191 346,179" fill="#1e293b"/>
+<text x="333" y="177" font-size="13" fill="#1e293b" text-anchor="middle"><tspan font-weight="700">I-01</tspan></text>
+<rect x="360" y="120" width="230" height="130" rx="12" fill="#e6f6da" stroke="#5bbf6f" stroke-width="2"/>
+<text x="374" y="145" font-size="16" fill="#1e293b" text-anchor="start" font-weight="700">frontend</text>
+<text x="374" y="166" font-size="13" fill="#1e293b" text-anchor="start">Deployment · 1 réplica</text>
+<text x="374" y="184" font-size="13" fill="#1e293b" text-anchor="start">Streamlit</text>
+<text x="374" y="202" font-size="13" fill="#1e293b" text-anchor="start">Service interno :8501</text>
+<text x="374" y="220" font-size="13" fill="#1e293b" text-anchor="start">Secret: chave pública</text>
+<polyline points="590,185 688,185" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="688,185 676,191 676,179" fill="#1e293b"/>
+<text x="638" y="177" font-size="13" fill="#1e293b" text-anchor="middle"><tspan font-weight="700">I-03 · I-07</tspan></text>
+<rect x="690" y="120" width="440" height="130" rx="12" fill="#e6f6da" stroke="#5bbf6f" stroke-width="2"/>
+<text x="704" y="145" font-size="16" fill="#1e293b" text-anchor="start" font-weight="700">backend</text>
+<text x="704" y="166" font-size="13" fill="#1e293b" text-anchor="start">Deployment · 2 réplicas · Flask + gunicorn</text>
+<text x="704" y="184" font-size="13" fill="#1e293b" text-anchor="start">Service interno :5000, sem acesso de fora</text>
+<text x="704" y="202" font-size="13" fill="#1e293b" text-anchor="start">só recebe pedidos com o modelo e a BD a responder</text>
+<text x="704" y="220" font-size="13" fill="#1e293b" text-anchor="start">Secret: chave secreta</text>
+<polyline points="475,120 475,36 1306,36 1306,118" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="1306,118 1312,106 1300,106" fill="#1e293b"/>
+<text x="890" y="28" font-size="13" fill="#1e293b" text-anchor="middle"><tspan font-weight="700">I-02 · I-04</tspan> login e perfil, HTTPS</text>
+<polyline points="1130,185 1218,185" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="1218,185 1206,191 1206,179" fill="#1e293b"/>
+<text x="1190" y="177" font-size="13" fill="#1e293b" text-anchor="middle"><tspan font-weight="700">I-05</tspan></text>
+<rect x="1220" y="120" width="166" height="760" rx="12" fill="#edf1f7" stroke="#94a3b8" stroke-width="2"/>
+<text x="1234" y="145" font-size="16" fill="#1e293b" text-anchor="start" font-weight="700">Supabase</text>
+<text x="1234" y="166" font-size="13" fill="#1e293b" text-anchor="start">externo, gerido</text>
+<text x="1234" y="184" font-size="13" fill="#1e293b" text-anchor="start">UE (Irlanda)</text>
+<text x="1234" y="202" font-size="13" fill="#1e293b" text-anchor="start"></text>
+<text x="1234" y="220" font-size="13" fill="#1e293b" text-anchor="start">Auth</text>
+<text x="1234" y="238" font-size="13" fill="#1e293b" text-anchor="start">Postgres + RLS</text>
+<text x="1234" y="256" font-size="13" fill="#1e293b" text-anchor="start"></text>
+<text x="1234" y="274" font-size="13" fill="#1e293b" text-anchor="start">Tabelas:</text>
+<text x="1234" y="292" font-size="13" fill="#1e293b" text-anchor="start">profiles</text>
+<text x="1234" y="310" font-size="13" fill="#1e293b" text-anchor="start">patients</text>
+<text x="1234" y="328" font-size="13" fill="#1e293b" text-anchor="start">appointments</text>
+<text x="1234" y="346" font-size="13" fill="#1e293b" text-anchor="start">predictions</text>
+<text x="1234" y="364" font-size="13" fill="#1e293b" text-anchor="start">audit_log</text>
+<text x="1234" y="382" font-size="13" fill="#1e293b" text-anchor="start"></text>
+<text x="1234" y="400" font-size="13" fill="#1e293b" text-anchor="start">Vistas:</text>
+<text x="1234" y="418" font-size="13" fill="#1e293b" text-anchor="start">appointment_</text>
+<text x="1234" y="436" font-size="13" fill="#1e293b" text-anchor="start">overview</text>
+<text x="1234" y="454" font-size="13" fill="#1e293b" text-anchor="start">neighbourhood_</text>
+<text x="1234" y="472" font-size="13" fill="#1e293b" text-anchor="start">stats</text>
+<text x="1234" y="490" font-size="13" fill="#1e293b" text-anchor="start"></text>
+<text x="1234" y="508" font-size="13" fill="#1e293b" text-anchor="start">3 funções</text>
+<text x="1234" y="526" font-size="13" fill="#1e293b" text-anchor="start">transacionais</text>
+<polyline points="725,250 725,338" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="725,338 731,326 719,326" fill="#1e293b"/>
+<text x="735" y="300" font-size="13" fill="#1e293b" text-anchor="start"><tspan font-weight="700">I-11</tspan> eventos</text>
+<polyline points="1000,340 1000,252" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="1000,252 1006,264 994,264" fill="#1e293b"/>
+<text x="1010" y="300" font-size="13" fill="#1e293b" text-anchor="start"><tspan font-weight="700">I-14</tspan> no arranque</text>
+<rect x="190" y="340" width="190" height="120" rx="12" fill="#e6f6da" stroke="#5bbf6f" stroke-width="2"/>
+<text x="204" y="365" font-size="16" fill="#1e293b" text-anchor="start" font-weight="700">generator</text>
+<text x="204" y="386" font-size="13" fill="#1e293b" text-anchor="start">Deployment · 1 réplica</text>
+<text x="204" y="404" font-size="13" fill="#1e293b" text-anchor="start">hospitais simulados 1 a 7</text>
+<polyline points="380,400 448,400" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="448,400 436,406 436,394" fill="#1e293b"/>
+<text x="413" y="392" font-size="13" fill="#1e293b" text-anchor="middle"><tspan font-weight="700">I-12</tspan></text>
+<rect x="450" y="340" width="320" height="120" rx="12" fill="#ffedd5" stroke="#e08a3c" stroke-width="2"/>
+<text x="464" y="365" font-size="16" fill="#1e293b" text-anchor="start" font-weight="700">kafka</text>
+<text x="464" y="386" font-size="13" fill="#1e293b" text-anchor="start">StatefulSet · 1 broker KRaft · Service :9092</text>
+<text x="464" y="404" font-size="13" fill="#1e293b" text-anchor="start">appointments e appointment-outcomes</text>
+<rect x="464" y="424" width="200" height="26" rx="7" fill="#f1eee3" stroke="#cbbf9a" stroke-width="1.5"/>
+<text x="564" y="442" font-size="12.5" fill="#1e293b" text-anchor="middle">PVC data-kafka-0 · 2 GB</text>
+<rect x="850" y="340" width="280" height="120" rx="12" fill="#e6f6da" stroke="#5bbf6f" stroke-width="2"/>
+<text x="864" y="365" font-size="16" fill="#1e293b" text-anchor="start" font-weight="700">mlflow</text>
+<text x="864" y="386" font-size="13" fill="#1e293b" text-anchor="start">Deployment · 1 réplica · Service :5000</text>
+<text x="864" y="404" font-size="13" fill="#1e293b" text-anchor="start">treinos e registry do modelo</text>
+<rect x="864" y="418" width="190" height="28" rx="7" fill="#f1eee3" stroke="#cbbf9a" stroke-width="1.5"/>
+<text x="959" y="437" font-size="12.5" fill="#1e293b" text-anchor="middle">PVC mlflow-data · 1 GB</text>
+<polyline points="610,460 610,708" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="610,708 616,696 604,696" fill="#1e293b"/>
+<text x="620" y="600" font-size="13" fill="#1e293b" text-anchor="start"><tspan font-weight="700">I-09</tspan></text>
+<rect x="190" y="510" width="370" height="68" rx="12" fill="#e6f6da" stroke="#5bbf6f" stroke-width="2"/>
+<text x="204" y="535" font-size="16" fill="#1e293b" text-anchor="start" font-weight="700">kafka-topics</text>
+<text x="204" y="556" font-size="13" fill="#1e293b" text-anchor="start">Job · cria os 2 tópicos e apaga-se passados 10 min</text>
+<rect x="190" y="594" width="370" height="74" rx="12" fill="#f1eee3" stroke="#cbbf9a" stroke-width="2"/>
+<text x="204" y="619" font-size="16" fill="#1e293b" text-anchor="start" font-weight="700">Secret supabase</text>
+<text x="204" y="640" font-size="13" fill="#1e293b" text-anchor="start">chaves do Supabase, fora do git: usadas pelo</text>
+<text x="204" y="658" font-size="13" fill="#1e293b" text-anchor="start">frontend, backend e spark-daily-predictions</text>
+<rect x="690" y="530" width="440" height="104" rx="12" fill="#e6f6da" stroke="#5bbf6f" stroke-width="2"/>
+<text x="704" y="555" font-size="16" fill="#1e293b" text-anchor="start" font-weight="700">training</text>
+<text x="704" y="576" font-size="13" fill="#1e293b" text-anchor="start">Job lançado à mão · até 2 CPU e 2 GB</text>
+<text x="704" y="594" font-size="13" fill="#1e293b" text-anchor="start">5 modelos; promove a versão nova a production</text>
+<text x="704" y="612" font-size="13" fill="#1e293b" text-anchor="start">o backend só a usa depois de reiniciado</text>
+<polyline points="1000,530 1000,462" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="1000,462 1006,474 994,474" fill="#1e293b"/>
+<text x="1010" y="500" font-size="13" fill="#1e293b" text-anchor="start"><tspan font-weight="700">I-13</tspan></text>
+<polyline points="750,634 750,708" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="750,708 756,696 744,696" fill="#1e293b"/>
+<text x="760" y="678" font-size="13" fill="#1e293b" text-anchor="start"><tspan font-weight="700">I-06</tspan></text>
+<rect x="190" y="710" width="130" height="130" rx="12" fill="#f1eee3" stroke="#cbbf9a" stroke-width="2"/>
+<text x="204" y="735" font-size="16" fill="#1e293b" text-anchor="start" font-weight="700">spark-data</text>
+<text x="204" y="756" font-size="13" fill="#1e293b" text-anchor="start">PVC · 1 GB</text>
+<text x="204" y="774" font-size="13" fill="#1e293b" text-anchor="start">Parquet: previsões,</text>
+<text x="204" y="792" font-size="13" fill="#1e293b" text-anchor="start">métricas e drift</text>
+<polyline points="380,775 322,775" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="322,775 334,781 334,769" fill="#1e293b"/>
+<text x="352" y="767" font-size="13" fill="#1e293b" text-anchor="middle"><tspan font-weight="700">I-09</tspan></text>
+<rect x="380" y="710" width="250" height="130" rx="12" fill="#ede9fe" stroke="#8b7bd8" stroke-width="2"/>
+<text x="394" y="735" font-size="16" fill="#1e293b" text-anchor="start" font-weight="700">spark-event-metrics</text>
+<text x="394" y="756" font-size="13" fill="#1e293b" text-anchor="start">CronJob · 3h UTC</text>
+<text x="394" y="774" font-size="13" fill="#1e293b" text-anchor="start">driver + 1 pod executor</text>
+<text x="394" y="792" font-size="13" fill="#1e293b" text-anchor="start">métricas do modelo e drift</text>
+<polyline points="690,775 632,775" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="632,775 644,781 644,769" fill="#1e293b"/>
+<text x="662" y="767" font-size="13" fill="#1e293b" text-anchor="middle"><tspan font-weight="700">I-06</tspan></text>
+<rect x="690" y="710" width="130" height="130" rx="12" fill="#f1eee3" stroke="#cbbf9a" stroke-width="2"/>
+<text x="704" y="735" font-size="16" fill="#1e293b" text-anchor="start" font-weight="700">models</text>
+<text x="704" y="756" font-size="13" fill="#1e293b" text-anchor="start">PVC · 256 MB</text>
+<text x="704" y="774" font-size="13" fill="#1e293b" text-anchor="start">ficheiros do</text>
+<text x="704" y="792" font-size="13" fill="#1e293b" text-anchor="start">modelo</text>
+<polyline points="820,775 878,775" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="878,775 866,781 866,769" fill="#1e293b"/>
+<text x="849" y="767" font-size="13" fill="#1e293b" text-anchor="middle"><tspan font-weight="700">I-06</tspan></text>
+<rect x="880" y="710" width="250" height="130" rx="12" fill="#ede9fe" stroke="#8b7bd8" stroke-width="2"/>
+<text x="894" y="735" font-size="16" fill="#1e293b" text-anchor="start" font-weight="700">spark-daily-predictions</text>
+<text x="894" y="756" font-size="13" fill="#1e293b" text-anchor="start">CronJob · 2h UTC</text>
+<text x="894" y="774" font-size="13" fill="#1e293b" text-anchor="start">driver + 1 pod executor</text>
+<text x="894" y="792" font-size="13" fill="#1e293b" text-anchor="start">volta a pontuar as consultas</text>
+<text x="894" y="810" font-size="13" fill="#1e293b" text-anchor="start">futuras</text>
+<polyline points="1130,775 1218,775" fill="none" stroke="#1e293b" stroke-width="2"/>
+<polygon points="1218,775 1206,781 1206,769" fill="#1e293b"/>
+<polygon points="1130,775 1142,781 1142,769" fill="#1e293b"/>
+<text x="1190" y="767" font-size="13" fill="#1e293b" text-anchor="middle"><tspan font-weight="700">I-08</tspan></text>
+<text x="190" y="868" font-size="13" fill="#64748b" text-anchor="start">O volume models também está montado no backend, que só o usa se o MLflow falhar (I-06).</text>
+</svg>

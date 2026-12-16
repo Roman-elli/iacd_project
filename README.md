@@ -21,17 +21,23 @@ flowchart LR
     S -- "consultas e pacientes<br/>(JDBC, CronJob diário)" --> D["Spark<br/>daily_predictions.py"]
     D -- "pontuações das<br/>consultas futuras" --> S
     M -- "modelo" --> D
-    B -- carrega --> M[["Artefactos do modelo<br/>model.pkl + metadados"]]
-    N["MLOps<br/>notebook + src/"] -- gera --> M
+    N["Treino (mlops)<br/>Job no cluster"] -- "regista o treino e<br/>a versão production" --> R[("MLflow<br/>registry<br/>volume mlflow-data")]
+    R -- "modelo production,<br/>no arranque" --> B
+    N -- "grava" --> M[["Artefactos do modelo<br/>volume models"]]
+    M -. "só se o MLflow falhar" .-> B
     L["database/load_data.py"] -- "carrega o CSV" --> S
 ```
+
+Diagramas da defesa final: [arquitetura lógica](docs/diagramas/arquitetura_final.png) e
+[deployment no Kubernetes](docs/diagramas/deployment_final.png). Os códigos das setas (I-01 a I-14) estão explicados em
+[docs/diagramas/README.md](docs/diagramas/README.md).
 
 | Componente | Pasta | O que faz |
 |---|---|---|
 | **MLOps** | [mlops/](mlops/) | Limpa os dados, cria features, otimiza 5 modelos com Optuna, avalia-os e exporta o escolhido (LightGBM) para `mlops/results/models/`. Corre pelo notebook ou por `python -m src.run_training` (também em Docker) e regista cada treino no MLflow. |
 | **Backend** | [backend/](backend/) | API Flask. Valida o pedido, autentica o utilizador e aplica o seu papel, calcula as features, chama o modelo e grava paciente, consulta e previsão numa só transação. Regista presenças e faltas. Serve as leituras do frontend. Regista cada acesso a dados de pacientes no `audit_log`. Publica as consultas e os resultados no Kafka. |
 | **Base de dados** | [database/](database/) | Schema do Supabase (tabelas, vistas, auditoria, funções transacionais, RLS) e script de carga do CSV. |
-| **Gerador** | [generator/](generator/) | Reproduz o dataset real no Kafka como se fossem consultas de outros hospitais (1..7; a app é o 0): marcações agora, com a antecedência original, e o resultado real quando a consulta "acontece", com o tempo comprimido. Dá volume ao Kafka e dados ao Spark para medir o modelo. |
+| **Gerador** | [generator/](generator/) | Reproduz o dataset real no Kafka como se fossem consultas de outros hospitais (1..7; a app é o 0): marcações dos últimos 7 dias, com a hora, o dia da semana e a antecedência originais, e o resultado real quando a consulta "acontece", com o tempo comprimido. Dá volume ao Kafka e dados ao Spark para medir o modelo. |
 | **Spark** | [spark/](spark/) | Dois jobs em lote, cada um num CronJob diário com os executores em pods. `daily_predictions.py` (FR-01) volta a pontuar as consultas futuras no Supabase com o histórico, o risco do bairro e o modelo do dia. `event_metrics.py` lê os tópicos do Kafka, pontua as consultas do gerador, junta cada marcação ao seu resultado e calcula as métricas do modelo (contra o teste do treino) e o *drift* das entradas (NFR-05), em Parquet. |
 | **Frontend** | [frontend/](frontend/) | App Streamlit: login; nova consulta (via backend, mostra logo a pontuação de risco); lista de previsões com filtros e exportação CSV; registo de presenças; auditoria (só admin). Tudo passa pelo backend, menos o login. |
 | **Testes** | [tests/](tests/) | Testes unitários e de contrato entre as partes (ver [Testes](#testes)). |
