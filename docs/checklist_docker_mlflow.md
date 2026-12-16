@@ -1,8 +1,7 @@
 # Checklist: testar Docker e MLflow
 
-Os Dockerfiles e o compose (vindos da branch `feature/mlflow-training`, já no `main`) foram escritos e validados sem
-Docker. Esta lista serve para os construir e executar num PC com Docker Desktop; o resultado da 1.ª execução está no
-fim. Ver também o [passo 8 do README](../README.md#8-treinar-com-docker-e-mlflow).
+Lista para construir e executar as imagens do compose num PC com Docker Desktop; o resultado da 1.ª execução está no
+fim. O MLflow e o treino no Kubernetes estão em [infra/k8s/README.md](../infra/k8s/README.md#treinar-no-cluster). Ver também o [passo 8 do README](../README.md#8-treinar-com-docker-e-mlflow).
 
 Todos os comandos correm na raiz do projeto.
 

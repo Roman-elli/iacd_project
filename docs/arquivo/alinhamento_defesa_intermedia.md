@@ -1,6 +1,6 @@
 # Defesa Intermédia: 30/10
 
-Guião da apresentação: [guiao_defesa.md](guiao_defesa.md).
+> **Documento da defesa intermédia (30/10), não atualizado.** O estado atual está no [README](../../README.md).
 
 **Problema:** os slides dizem que temos Kubernetes a correr, `audit_log`, FastAPI, batch diário e métricas de 0,89. Nada disso existe. E apresentam como lacuna o JWT, que já está feito.
 
@@ -12,10 +12,10 @@ Guião da apresentação: [guiao_defesa.md](guiao_defesa.md).
 |---|---|
 | 1 Problema | FR-01 a FR-06 iguais ao workbook: FR-01 "no momento da marcação"; FR-02 "pontuação de risco" (não "probabilidade 0–100%"); FR-04 planeado; acrescentar FR-05 e FR-06 |
 | 2 Drivers | Hoje só tem o FR-04 e o enunciado pede 3 a 5. Pôr FR-04, NFR-01, SEC-01 e CON-01, cada um com onde se vê na arquitetura (guião, slide 2) |
-| 3 Arquitetura lógica | Trocar a imagem por [diagramas/arquitetura_logica.png](diagramas/arquitetura_logica.png); subtítulo "Componentes, interfaces e dados" |
-| 4 Deployment | Trocar a imagem por [diagramas/deployment_k8s.png](diagramas/deployment_k8s.png); título "Deployment alvo (Kubernetes, planeado)" |
+| 3 Arquitetura lógica | Trocar a imagem por [diagramas/arquitetura_logica.png](../diagramas/arquitetura_logica.png); subtítulo "Componentes, interfaces e dados" |
+| 4 Deployment | Trocar a imagem por [diagramas/deployment_k8s.png](../diagramas/deployment_k8s.png); título "Deployment alvo (Kubernetes, planeado)" |
 | 5 Decisões | As 3 decisões do guião (D1 deixa de ser "batch diário"; D3 deixa de ser "contentores") |
-| 6 Estado | **Retirar** `kubectl get pods`, `audit_log` e "sem JWT". Pôr capturas de ecrã, os 150 testes, as métricas reais, as lacunas e o **diagrama do fluxo**, [diagramas/fluxo_representativo.png](diagramas/fluxo_representativo.png) (o workbook já aponta para aqui) |
+| 6 Estado | **Retirar** `kubectl get pods`, `audit_log` e "sem JWT". Pôr capturas de ecrã, os 150 testes, as métricas reais, as lacunas e o **diagrama do fluxo**, [diagramas/fluxo_representativo.png](../diagramas/fluxo_representativo.png) (o workbook já aponta para aqui) |
 | B1 Dados | `profiles`, `patients`, `appointments`, `predictions` + `audit_log` (planeado) |
 | B2 Auditoria | Título "Proposta" |
 | B3 YAML | Rótulo "rascunho alvo", ou retirar |

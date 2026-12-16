@@ -1,5 +1,6 @@
 # Artefactos do modelo (model.pkl, model_meta.json, neighbourhood_risk.json), lidos pelo backend em /models.
-# Hoje são copiados para cá à mão (ver README); mais tarde o Job de treino escreve aqui.
+# O Job de treino escreve aqui; os jobs Spark leem daqui, e o backend só se o MLflow falhar. Na primeira vez, antes de
+# haver um treino no cluster, os ficheiros são copiados à mão (ver README).
 # ReadWriteOnce chega: o minikube tem um só nó, por isso as 2 réplicas do backend montam o mesmo volume.
 apiVersion: v1
 kind: PersistentVolumeClaim

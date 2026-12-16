@@ -1,19 +1,20 @@
 # Backend, base de dados e frontend: o que falta e o que faríamos
 
 Revisão do código de [backend/](../backend/) e [database/](../database/) a 28/10 e de [frontend/](../frontend/) a
-29/10. Os 150 testes passam e não há nada partido: são melhorias, ordenadas por componente e por importância. Só o
-ponto 1 deve ser feito **antes da defesa**; o resto entra como lacuna conhecida e próximo passo.
+29/10, atualizada a 16/12. São melhorias, ordenadas por componente e por importância. Os pontos 1, 4, 10, 12, 13, 14 e
+15 estão feitos; os outros são lacunas conhecidas e próximos passos. Nos pontos feitos, o texto do problema descreve o
+código dessa altura.
 
 | # | Onde | Problema | Gravidade | Quando |
 |---|---|---|---|---|
-| 1 | Supabase / RLS | Qualquer conta criada no Supabase Auth lê todos os pacientes | **Crítico** | **Feito a 15/12** (falta desligar o signup no dashboard) |
+| 1 | Supabase / RLS | Qualquer conta criada no Supabase Auth lê todos os pacientes | **Crítico** | **Feito a 15/12**, com o signup desligado |
 | 2 | BD + backend | A idade do paciente fica congelada na BD | Médio | Depois |
 | 3 | Backend | Os dados clínicos de um paciente existente nunca se atualizam | Médio | Depois |
 | 4 | Backend | Os papéis (`admin`/`doctor`/`receptionist`) não têm efeito | Médio (lacuna assumida) | **Feito a 15/12** |
 | 5 | Backend | `MLEngine(models_dir="")` na rota depende de o `app.py` já o ter criado | Baixo | Quando houver tempo |
 | 6 | BD | `neighbourhood_stats` agrega as 110 mil consultas em cada pedido | Baixo (hoje) | Quando os dados crescerem |
-| 7 | BD | `ON DELETE CASCADE` apaga as previsões com o paciente | A decidir | Com a auditoria |
-| 8 | Backend | 5 idas à rede por marcação (~0,6 s) | Baixo | Só se a latência for problema |
+| 7 | BD | `ON DELETE CASCADE` apaga as previsões com o paciente | A decidir | Depois |
+| 8 | Backend | Várias idas à rede por marcação (mediana de 1,1 s) | Baixo | Só se a latência for problema |
 | 9 | Frontend | Uma presença registada não se pode corrigir | Médio | Depois |
 | 10 | Frontend | Um número de paciente mal escrito cria a consulta para outra pessoa, sem aviso | Médio | **Feito** (#22): botão Verificar paciente e `GET /api/v1/patients/<id>` |
 | 11 | Frontend | O bairro é texto livre: uma gralha cria um bairro "novo" | Médio | Depois |
@@ -26,11 +27,11 @@ ponto 1 deve ser feito **antes da defesa**; o resto entra como lacuna conhecida 
 
 ## 1. RLS: "tem login, vê tudo" (crítico)
 
-> **Feito a 15/12**, com a função `staff_role()` em vez do `EXISTS` abaixo (ver README, [Papéis](../README.md#papéis)).
-> Falta o passo 1, que é no dashboard do Supabase.
+> **Feito a 15/12**, e mais restrito do que o proposto abaixo: o frontend só lê o próprio perfil, e os dados dos
+> pacientes só passam pelo backend (ver README, [Papéis](../README.md#papéis)). O signup está desligado no dashboard.
 
 **Problema.** As políticas de leitura são `TO authenticated USING (true)`
-([schema.sql:142-170](../database/schema.sql#L142-L170)): basta ter conta no Supabase Auth. Por omissão, o Supabase
+([schema.sql](../database/schema.sql)): basta ter conta no Supabase Auth. Por omissão, o Supabase
 deixa **qualquer pessoa criar conta** só com a publishable key, que não é considerada segredo. Quem o fizer lê todos os
 pacientes, consultas e previsões, e pode marcar presenças.
 
@@ -56,7 +57,7 @@ pacientes, consultas e previsões, e pode marcar presenças.
 
 ## 2. Idade congelada → data de nascimento
 
-**Problema.** `patients.age` é guardada uma vez. O [load_data.py](../database/load_data.py#L40) fica com a idade da
+**Problema.** `patients.age` é guardada uma vez. O [load_data.py](../database/load_data.py) fica com a idade da
 consulta mais recente, e um paciente marcado hoje terá a mesma idade daqui a cinco anos. No dataset, `Age` é a idade
 **no dia da consulta** (muda entre consultas do mesmo paciente), por isso o modelo espera isso.
 
@@ -83,7 +84,7 @@ sistema real estes dados viriam do sistema hospitalar, que já os tem.
 ## 3. Dados clínicos de pacientes existentes nunca se atualizam
 
 **Problema.** Para um paciente que já existe, o frontend não envia `patient_data` e o backend usa o que está na BD
-([v1_appointments.py:43](../backend/src/api/v1_appointments.py#L43)). Se o paciente passar a ter diabetes ou mudar de
+([v1_appointments.py](../backend/src/api/v1_appointments.py)). Se o paciente passar a ter diabetes ou mudar de
 bairro, o modelo nunca sabe. Não existe nenhuma forma de alterar um paciente.
 
 **O que faríamos.** Uma rota própria, em vez de deixar a marcação sobrescrever o paciente (o `is_new_patient` existe
@@ -113,7 +114,7 @@ Fica para quando se fizer a auditoria (FR-04), porque é aí que os papéis pass
 
 ## 5. `MLEngine(models_dir="")` na rota
 
-**Problema.** [v1_appointments.py:54](../backend/src/api/v1_appointments.py#L54) só funciona porque o `app.py` já criou
+**Problema.** [v1_appointments.py](../backend/src/api/v1_appointments.py) só funciona porque o `app.py` já criou
 a instância (singleton). Se alguém usar o blueprint sem passar pelo `create_app`, o motor tenta carregar os ficheiros
 de `""` e falha com um erro pouco claro.
 
@@ -146,10 +147,11 @@ O teste de contrato que compara o risco da BD com o do treino continua a servir.
 > **15/12:** o `audit_log` não tem chaves estrangeiras, por isso o registo de quem viu e alterou o paciente fica
 > mesmo que ele seja apagado. O `ON DELETE CASCADE` ficou como estava.
 
-## 8. Latência: 5 idas à rede por marcação
+## 8. Latência: várias idas à rede por marcação
 
-Por cada `POST /predict-and-save`: validar o token, ler o paciente, ler o histórico, ler os bairros e chamar a RPC. Daí
-os ~0,6 s, aceitáveis para uma clínica.
+Por cada `POST /predict-and-save`: validar o token, ler o perfil, ler o paciente, ler o histórico, ler os bairros e
+chamar a RPC. Medido no cluster a 15/12: mediana de 1,1 s e p95 de 1,5 s, dentro do critério da NFR-02 (p95 < 2 s). Ver
+[medicoes/](medicoes/README.md).
 
 Se for preciso baixar a latência:
 
@@ -169,10 +171,13 @@ pacientes que ainda não chegaram.
 
 - Trocar a caixa "Faltou" por três estados (*Por registar* / *Veio* / *Faltou*, com `SelectboxColumn`) e gravar só
   as linhas que mudaram de *Por registar*.
-- Uma opção "Mostrar também as já registadas" para corrigir. O RLS já deixa alterar o `no_show` de consultas
-  passadas, por isso é só interface.
+- Uma opção "Mostrar também as já registadas" para corrigir. Precisa também de uma leitura nova no backend, porque
+  `GET /api/v1/attendance/pending` só devolve as que estão por registar.
 
 ## 10. Número de paciente mal escrito
+
+> **Feito a 15/12** (#22): o botão "Verificar paciente" mostra o género, a idade e o bairro, lidos por
+> `GET /api/v1/patients/<id>`, e a leitura fica no `audit_log`.
 
 **Problema.** Para um paciente existente, a marcação só pede o número
 ([nova_consulta.py](../frontend/src/pages/nova_consulta.py)). Um dígito trocado cria a consulta para outra pessoa, e a
@@ -194,7 +199,7 @@ a média global. Os dados ficam partidos em dois nomes para o mesmo sítio.
 > **Feito a 15/12:** o login faz `logout()` e mostra o erro; o backend responde 403 a uma conta sem perfil.
 
 **Problema.** Se o utilizador não tiver linha em `profiles`, a app deixa entrar como `receptionist`
-([app.py:46](../frontend/src/app.py#L46)), mas o backend recusa as marcações dessa pessoa (`created_by` referencia
+([app.py](../frontend/src/app.py)), mas o backend recusa as marcações dessa pessoa (`created_by` referencia
 `profiles`), com a mensagem pouco clara "O paciente ou o perfil do utilizador não existe".
 
 **Correção** (15 min): no login, se não houver perfil, fazer `logout()` e mostrar "Esta conta não tem perfil de
@@ -215,8 +220,10 @@ já se faz com o `BackendError`); no início de cada página, se `get_session()`
 
 ## 14. Um erro na marcação apaga o formulário
 
+> **Feito a 15/12** (#22): o formulário só se limpa depois de a consulta ser criada.
+
 **Problema.** O formulário usa `clear_on_submit=True`
-([nova_consulta.py:16](../frontend/src/pages/nova_consulta.py#L16)): se o backend devolver 400 ou 409, os campos ficam
+([nova_consulta.py](../frontend/src/pages/nova_consulta.py)): se o backend devolver 400 ou 409, os campos ficam
 vazios e é preciso escrever tudo outra vez.
 
 **O que faríamos.** `clear_on_submit=False` e limpar o formulário só depois de a consulta ser criada (por exemplo,
@@ -224,21 +231,14 @@ mudando a `key` do formulário).
 
 ## 15. "Só consultas futuras"
 
-**Problema.** O filtro ([previsoes.py:16](../frontend/src/pages/previsoes.py#L16)) é `no_show IS NULL`: mostra também
+> **Feito a 15/12** (#22): o filtro chama-se "Só consultas por registar".
+
+**Problema.** O filtro ([previsoes.py](../frontend/src/pages/previsoes.py)) é `no_show IS NULL`: mostra também
 consultas passadas que ninguém registou.
 
 **Correção** (5 min): mudar o rótulo para "Só consultas por registar", que é o que o filtro faz e é útil assim.
 
 ---
-
-## Fora de âmbito por agora
-
-Ficam para a fase de infraestrutura (Docker e Kubernetes ainda não são para fazer):
-
-- [backend/Dockerfile](../backend/Dockerfile), [mlops/Dockerfile](../mlops/Dockerfile) e
-  [infra/docker-compose.yml](../infra/docker-compose.yml) estão vazios (os testes marcam-nos como `xfail`);
-- trocar o servidor de desenvolvimento do Flask (`app.run`) por `gunicorn`;
-- o `/health` só diz que o processo está vivo; para as *readiness probes* do K8s deve verificar também a BD e o modelo.
 
 ## Pormenores
 
@@ -247,11 +247,9 @@ Ficam para a fase de infraestrutura (Docker e Kubernetes ainda não são para fa
   [previsoes.py](../frontend/src/pages/previsoes.py), [nova_consulta.py](../frontend/src/pages/nova_consulta.py) e
   [registar_presenca.py](../frontend/src/pages/registar_presenca.py). A coluna da BD continua a chamar-se
   `probability`.
-- "Bolsa Família" ([nova_consulta.py:29](../frontend/src/pages/nova_consulta.py#L29)) é um programa social brasileiro
+- "Bolsa Família" ([nova_consulta.py](../frontend/src/pages/nova_consulta.py)) é um programa social brasileiro
   que vem do dataset. Não se muda sem retreinar o modelo, mas é um bom exemplo do risco "treinado no Brasil" para a
   defesa.
-- [schema.sql:45](../database/schema.sql#L45): o comentário dá `'XGBoost', 'LightGBM'` como exemplos, mas o
-  `model_name` real inclui a data (`LightGBM_20261028`). Cada retreino gera um nome novo.
 - As métricas de referência são as do treino em Docker de 14/12 (tabela do [README](../README.md#resultados)):
-  threshold **0,58**, precisão **0,32**, recall **0,575** e ROC-AUC **0,733**, iguais às do
-  [alinhamento_defesa.md](alinhamento_defesa.md). Os slides devem usar estas.
+  threshold **0,58**, precisão **0,32**, recall **0,575** e ROC-AUC **0,733**. As do modelo da defesa final,
+  `LightGBM_20261215`, são as mesmas. Os slides devem usar estas.
