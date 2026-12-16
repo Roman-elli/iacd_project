@@ -148,7 +148,8 @@ Números do treino em Docker de 14/12 (`docker compose ... run --rm mlops`, ver 
 ficam em `mlops/results/models_evaluation_results.csv`, que não vai para o git, e os do modelo exportado também em
 `model_meta.json`. O Optuna usa uma seed fixa (`TPESampler(seed=42)`): na mesma imagem, correr outra vez dá estes
 números. Fora dela podem mudar ligeiramente nos modelos de árvores (uma execução local de 28/10 deu ao LightGBM
-threshold 0,57 e recall 0,600).
+threshold 0,57 e recall 0,600). O modelo da defesa final, `LightGBM_20261215`, foi treinado no cluster a 15/12 e tem as
+mesmas métricas.
 
 Os quatro melhores modelos ficam a menos de 0,005 de AUC uns dos outros. Com a metodologia anterior (split aleatório e
 fuga de informação no histórico) o LightGBM tinha 0,749: a diferença é otimismo da avaliação, não perda de qualidade.
@@ -206,14 +207,19 @@ spark/
   jobs/event_metrics.py   job em lote: Kafka → previsões, métricas e drift em Parquet
   jobs/monitoring.py      a parte sem Spark: pontuar, ROC-AUC, PSI e veredicto da NFR-05
 shared/noshow_shared/     código partilhado: features, risco do bairro, eventos do Kafka
-scripts/                  medição da latência do backend (NFR-01, 02 e 06) e limpeza dos pacientes de teste
+scripts/                  medição da latência do backend (NFR-01, 02 e 06), limpeza dos pacientes de teste e
+                          comparação das features do treino com as da API (NFR-03)
 tests/                    pytest, uma pasta por parte: backend, frontend, database, mlops, shared, generator,
                           spark, infra (Dockerfiles, compose, versões) e contracts (frontend ↔ backend)
 tests/support/            código de apoio: dados sintéticos, fakes do Supabase e do modelo, app do backend
-infra/k8s/                manifestos do minikube: backend, frontend, Ingress, Kafka, gerador e job Spark
+infra/k8s/                manifestos do minikube: backend, frontend, Ingress, MLflow, Job de treino, Kafka, gerador e
+                          os 2 CronJobs do Spark
 infra/docker-compose.yml  backend + frontend em contentores; com --profile train, também mlflow + mlops
                           (backend e mlops são construídos a partir da raiz, por causa do shared/)
 infra/mlflow/Dockerfile   servidor MLflow
+.github/workflows/ci.yml  CI: lint, testes, manifestos e imagens
+docs/                     entregáveis, diagramas, medições das NFRs, melhorias conhecidas e checklist do Docker;
+                          arquivo/ tem os documentos da defesa intermédia
 ```
 
 ## Estado do projeto
@@ -224,21 +230,28 @@ infra/mlflow/Dockerfile   servidor MLflow
 |---|---|
 | 1. Correções rápidas | Limpeza do código, `debug` só com `FLASK_DEBUG=1`, Dockerfile do frontend, papéis `admin` / `doctor` / `receptionist`, métricas reais na página Previsões, remoção de idades negativas. |
 | 2. Contrato treino ↔ API | A API calcula as 19 features do treino; artefacto único (`model.pkl`) com metadados; modelo final treinado com 100% dos dados; versões do scikit-learn e LightGBM fixadas iguais; risco dos bairros suavizado. |
-| 3. Base de dados | Função transacional `create_appointment_with_prediction`; vista `neighbourhood_stats`; permissão para registar presenças (só a coluna `no_show`, só em consultas passadas); schema reexecutável. |
+| 3. Base de dados | Função transacional `create_appointment_with_prediction`; vista `neighbourhood_stats`; presenças gravadas pela função `record_attendance`, só em consultas que já aconteceram; schema reexecutável. |
 | 4. Backend | Autenticação com o token do Supabase (`created_by` vem do token); validação completa dos pedidos; erros 400 / 401 / 404 / 409 sem expor detalhes internos; risco do bairro calculado na BD; Supabase atualizado para 2.33 (aceita as chaves `sb_secret_` / `sb_publishable_`). |
 | 5. Frontend ligado ao backend | "Nova consulta" chama a API e mostra a pontuação de risco; nova página "Registar presença"; o frontend deixou de poder inserir pacientes e consultas diretamente (só o backend cria); erros de rede tratados no login e nas chamadas à API. |
 | 6. Retreino sem fuga de informação | Histórico e risco do bairro só com consultas anteriores à marcação (iguais aos da API); avaliação temporal (teste nos últimos dias, Optuna e walk-forward só no treino); pré-processador dentro do `Pipeline`; threshold escolhido pelo custo; SHAP e simulação de impacto em dias futuros. Ver [Metodologia de ML](#metodologia-de-ml). |
 | 7. Contentores | Dockerfile do backend (gunicorn, modelo montado por volume só de leitura); `docker-compose` com backend e frontend; cada serviço recebe só as chaves de que precisa; o backend não tem porta aberta para fora, só o frontend lhe chega. |
 | 8. Treino reprodutível e MLflow | Script de treino (`python -m src.run_training`) partilhado com o notebook; Dockerfile do mlops; servidor MLflow no compose; cada treino regista parâmetros, métricas e artefactos; modelo versionado no registry (`candidate` / `production`); o backend pode carregá-lo do registry. |
+| 9. Kubernetes | Manifestos do minikube em [infra/k8s/](infra/k8s/): backend com 2 réplicas, frontend, Ingress como única entrada, probes, limites de CPU e memória, e chaves num Secret. |
+| 10. MLflow e treino no cluster | Servidor MLflow com volume próprio (1 réplica, SQLite); o treino corre como Job, lançado à mão, e promove a versão nova a `production`; o backend carrega-a no arranque e usa o volume `models` se o MLflow falhar. |
+| 11. Eventos | Kafka com os tópicos `appointments` e `appointment-outcomes`; o backend publica cada marcação e cada presença depois de gravar; o [gerador](generator/) simula outros 7 hospitais com o dataset real. |
+| 12. Jobs Spark | Dois CronJobs diários: `spark-daily-predictions` volta a pontuar as consultas futuras (FR-01) e `spark-event-metrics` mede o modelo e o *drift* com os eventos do Kafka (NFR-05). Ver [spark/](spark/). |
+| 13. Papéis e auditoria | Só `receptionist` e `admin` marcam e registam presenças, e só `admin` vê a auditoria. Os funcionários só leem dados de pacientes pelo backend, e cada leitura e escrita deles fica no `audit_log` (FR-04). |
+| 14. Observabilidade | Uma linha de log por pedido, com `request_id` (o mesmo do `audit_log`) e latência; `/health` verifica o modelo e a BD, `/health/live` só o processo. |
+| 15. CI | Lint, testes (incluindo os do Spark, dentro da imagem), validação dos manifestos e construção das 6 imagens em cada push. |
+| 16. Medições | NFR-01, NFR-02 e NFR-06 medidas no cluster a 15/12, todas cumpridas ([docs/medicoes/](docs/medicoes/)); NFR-03 com 0 diferenças em 1000 consultas ([scripts/](scripts/)). |
 
 ### Planeado
 
 | Fase | Resumo |
 |---|---|
-| 9. Kubernetes | Manifestos de deployment (ver [diagrama](docs/diagramas/deployment_k8s.png)); o MLflow com Postgres e armazenamento de artefactos em vez de SQLite e disco. |
-| 10. Retreino periódico (opcional) | Treinar com os dados da BD, avaliar no mês mais recente e só promover se for melhor. |
+| Retreino periódico (R-09) | Treinar com os dados da BD, avaliar no mês mais recente e só promover se for melhor. |
 
-Os testes marcados com `xfail` documentam o que falta: correr `pytest -ra` lista-os com o motivo.
+As melhorias conhecidas e as limitações estão em [docs/melhorias_backend_bd.md](docs/melhorias_backend_bd.md).
 
 ## Como correr
 
