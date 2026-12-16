@@ -10,7 +10,7 @@ marcada no passo 1: o modelo pontua-a, o Kafka recebe-a e o Spark mede o modelo 
 | 3:30 | [3. Kafka](#3-kafka-330) | FR-06 |
 | 4:30 | [4. Resiliência](#4-resiliência-430) | NFR-06 |
 | 5:30 | [5. MLflow](#5-mlflow-530) | Registo do modelo |
-| 6:30 | [6. Spark](#6-spark-630) | FR-07, NFR-05 |
+| 6:30 | [6. Spark](#6-spark-630) | FR-01 (nova pontuação), FR-07, NFR-05 |
 | 7:30 | Margem | — |
 
 ## Preparação
@@ -27,7 +27,7 @@ marcada no passo 1: o modelo pontua-a, o Kafka recebe-a e o Spark mede o modelo 
 minikube start
 kubectl get pods -n no-show-predictor                                   # tudo Running 1/1
 kubectl scale deploy/generator -n no-show-predictor --replicas=1        # eventos a entrar no Kafka
-kubectl delete job -n no-show-predictor spark-event-metrics-manual --ignore-not-found
+kubectl delete job -n no-show-predictor spark-event-metrics-manual spark-daily-predictions-manual --ignore-not-found
 ```
 
 Correr `scripts/demo_seed.sql` no SQL Editor do Supabase: repõe o paciente de demo `9100000000000000` e uma consulta
@@ -58,7 +58,7 @@ kubectl create job -n no-show-predictor --from=cronjob/spark-event-metrics spark
 ```
 
 - Mostrar: 2 réplicas do backend, frontend, Kafka, gerador e MLflow.
-- O job Spark arranca já, porque demora a correr. O resultado aparece no passo 6.
+- O job das métricas arranca já, porque demora a correr. O resultado aparece no passo 6.
 
 ## 2. App (0:30)
 
@@ -121,12 +121,24 @@ kubectl logs -n no-show-predictor job/spark-event-metrics-manual --tail 40
 - Tabela do drift: PSI de 7 variáveis de entrada.
 - Se o job ainda estiver a correr, mostrar o pod do executor (`event-metrics-exec-1`) e voltar no fim.
 
-Não correr à mão o `spark-daily-predictions`: escreve no Supabase partilhado.
+Depois, a nova pontuação das consultas futuras (FR-01), em T3:
+
+```powershell
+kubectl create job -n no-show-predictor --from=cronjob/spark-daily-predictions spark-daily-predictions-manual
+kubectl logs -n no-show-predictor job/spark-daily-predictions-manual -f   # Ctrl+C no fim
+```
+
+- O log mostra quantas consultas futuras foram pontuadas de novo e as maiores mudanças de pontuação. A consulta do
+  passo 2 está entre elas.
+- Na página Previsões (`receptionist`), essa consulta tem a pontuação nova e a coluna **Atualizada** com a hora; a
+  da marcação continua na coluna **Na marcação**.
+- Este job **escreve no Supabase partilhado**: atualiza as previsões das consultas futuras, como faz todas as noites
+  às 2h. Correr só uma vez por demo.
 
 ## Depois
 
 ```powershell
-kubectl delete job -n no-show-predictor spark-event-metrics-manual
+kubectl delete job -n no-show-predictor spark-event-metrics-manual spark-daily-predictions-manual
 kubectl scale deploy/generator -n no-show-predictor --replicas=0        # senão enche o volume do Kafka
 minikube stop
 ```
