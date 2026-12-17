@@ -142,7 +142,3 @@ kubectl delete job -n no-show-predictor spark-event-metrics-manual spark-daily-p
 kubectl scale deploy/generator -n no-show-predictor --replicas=0        # senão enche o volume do Kafka
 minikube stop
 ```
-
-## Plano B
-
-Se algum bloco falhar, mostrar a captura dele em `docs/demo/` e seguir para o próximo.
