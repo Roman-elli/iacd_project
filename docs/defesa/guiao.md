@@ -80,15 +80,14 @@ Os números vêm todos do workbook e do Canvas: modelo `LightGBM_20261215`, thre
 
 ### 5. Validação (Thales, 1 min 15 s)
 
-> Os 15 requisitos estão cumpridos, e as NFRs foram medidas no cluster a 15 de dezembro, com os critérios fixados
+> Os 14 requisitos estão cumpridos, e as NFRs foram medidas no cluster a 15 de dezembro, com os critérios fixados
 > antes de medir.
 >
 > Em 200 marcações seguidas, o p95 foi de 1,48 segundos, para uma meta de 2. Com o treino completo a correr ao lado,
 > 1,62 segundos e zero erros: o treino não afeta a API. Apagámos um pod do backend a meio de 200 marcações: zero
 > erros, e o Deployment voltou a duas réplicas em 6,2 segundos.
 >
-> Em 1000 consultas reais, o treino e a API calculam exatamente as mesmas features. E com 30 minutos de eventos do
-> gerador, o drift das 7 variáveis ficou abaixo de 0,007 de PSI.
+> E em 1000 consultas reais, o treino e a API calculam exatamente as mesmas features.
 >
 > Em baixo, o modelo final: o ROC-AUC de 0,733 diz quão bem ordena as faltas acima das presenças; a precisão de
 > 0,320 diz que um em cada três sinalizados falta, acima dos 25% a partir dos quais a chamada compensa; o recall de
@@ -104,7 +103,7 @@ Os números vêm todos do workbook e do Canvas: modelo `LightGBM_20261215`, thre
 > estejam prontos. O Supabase e o nó do minikube são pontos únicos de falha. E o Kafka com um broker e o MLflow em
 > SQLite não escalam assim.
 >
-> Aprendemos a medir no cluster com critérios fixados antes: um drift falso só apareceu lá. A avaliar por tempo: sem
+> Aprendemos a testar no cluster cedo: o MLflow só ficou sem memória quando correu no Kubernetes. A avaliar por tempo: sem
 > fuga de informação, o ROC-AUC desceu de 0,749 para 0,733. E que uma só porta para os dados é o que torna a
 > auditoria possível. Agora, a demo.
 
@@ -121,7 +120,7 @@ no [guião da demo](../demo/README.md).
 | 3:30 | 3. Kafka | Samuel | O evento da consulta marcada (`source: app`) no meio dos do gerador; a chave é o hospital. |
 | 4:30 | 4. Resiliência | Thales | Apagar um pod do backend e marcar logo: o outro responde; o novo fica pronto em ~6 s. |
 | 5:30 | 5. MLflow | Beatriz | A versão com o alias `production` é a que pontuou a consulta; as métricas do treino. |
-| 6:30 | 6. Spark | Samuel | As métricas da janela de 7 dias e o PSI por variável; depois a nova pontuação diária. |
+| 6:30 | 6. Spark | Samuel | As métricas do modelo na janela de 7 dias; depois a nova pontuação diária. |
 | 7:30 | Margem | — | — |
 
 ## Perguntas prováveis
