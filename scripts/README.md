@@ -1,10 +1,11 @@
-# Scripts de medição
+# Scripts de medição e da demo
 
 | Ficheiro | O que faz |
 |---|---|
 | [medir_latencia.py](medir_latencia.py) | Mede a latência e os erros de `POST /api/v1/predict-and-save` (NFR-01, NFR-02 e NFR-06) |
 | [nfr03_features.py](nfr03_features.py) | Mede a NFR-03 nos dados reais: o treino e a API calculam as mesmas features e dão a mesma pontuação |
 | [limpar_medicao.sql](limpar_medicao.sql) | Apaga os pacientes que as medições criaram, com as consultas e as previsões |
+| [demo_seed.sql](demo_seed.sql) | Repõe o paciente da demo e uma consulta dele ontem, por registar ([guião da demo](../docs/demo/README.md)) |
 
 ## Como mede
 
