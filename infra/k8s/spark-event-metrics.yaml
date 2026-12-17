@@ -1,4 +1,4 @@
-# Job Spark em lote que lê o Kafka: previsões, métricas do modelo e drift (NFR-05). Ver spark/README.md.
+# Job Spark em lote que lê o Kafka: previsões, métricas do modelo e drift (FR-07). Ver spark/README.md.
 # O pod do Job é o driver (spark-submit em modo client); o driver pede ao Kubernetes 1 executor, que corre noutro pod
 # e é apagado no fim. Correr já, sem esperar pelo horário:
 #   kubectl create job -n no-show-predictor --from=cronjob/spark-event-metrics spark-event-metrics-manual
@@ -51,7 +51,7 @@ metadata:
   name: spark-event-metrics
   namespace: no-show-predictor
 spec:
-  schedule: "0 3 * * *"          # todos os dias às 3h (UTC): a NFR-05 pede deteção em menos de 1 semana
+  schedule: "0 3 * * *"          # todos os dias às 3h (UTC)
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1  # guarda o último pod (e o seu log) até à próxima corrida
   failedJobsHistoryLimit: 1

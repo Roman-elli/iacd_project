@@ -1,4 +1,4 @@
-"""Job Spark em lote sobre os eventos do Kafka (FR-07, NFR-05).
+"""Job Spark em lote sobre os eventos do Kafka (FR-07).
 
 Lê os tópicos appointments e appointment-outcomes do início ao fim (o Kafka guarda 30 dias), junta cada marcação
 ao seu resultado, pontua as marcações que chegaram sem previsão (as do gerador) e calcula as métricas do modelo
@@ -226,7 +226,7 @@ def model_metrics(labeled: DataFrame, keys: list[str]) -> DataFrame:
 def window_metrics(
     spark: SparkSession, labeled: DataFrame, model: mon.Model, *, since: date, min_labeled: int, tolerance: float
 ) -> DataFrame:
-    """Últimos dias por modelo e origem (hospital_id nulo = todos) e por hospital, com o veredicto da NFR-05."""
+    """Últimos dias por modelo e origem (hospital_id nulo = todos) e por hospital, com o veredicto (ok ou degradado)."""
     recent = labeled.where(F.col("day") >= F.lit(since))
     by_source = model_metrics(recent, ["model_name", "source"]).withColumn("hospital_id", F.lit(None).cast("bigint"))
     by_hospital = model_metrics(recent, ["model_name", "source", "hospital_id"])
@@ -365,7 +365,7 @@ def run(
 
 
 def report(results: dict[str, DataFrame], window_days: int) -> None:
-    """O que aparece no log do driver (kubectl logs): o veredicto da NFR-05 e o drift."""
+    """O que aparece no log do driver (kubectl logs): o veredicto e o drift."""
     window = results["metrics_window"].where(F.col("hospital_id").isNull()).orderBy("source", "model_name")
     logger.info("Métricas dos últimos %d dias (status: ok / degradado / poucos dados / sem referência):", window_days)
     window.select(

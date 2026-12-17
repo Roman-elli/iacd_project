@@ -38,7 +38,7 @@ Diagramas da defesa final: [arquitetura lógica](docs/diagramas/arquitetura_fina
 | **Backend** | [backend/](backend/) | API Flask. Valida o pedido, autentica o utilizador e aplica o seu papel, calcula as features, chama o modelo e grava paciente, consulta e previsão numa só transação. Regista presenças e faltas. Serve as leituras do frontend. Regista cada acesso a dados de pacientes no `audit_log`. Publica as consultas e os resultados no Kafka. |
 | **Base de dados** | [database/](database/) | Schema do Supabase (tabelas, vistas, auditoria, funções transacionais, RLS) e script de carga do CSV. |
 | **Gerador** | [generator/](generator/) | Reproduz o dataset real no Kafka como se fossem consultas de outros hospitais (1..7; a app é o 0): marcações dos últimos 7 dias, com a hora, o dia da semana e a antecedência originais, e o resultado real quando a consulta "acontece", com o tempo comprimido. Dá volume ao Kafka e dados ao Spark para medir o modelo. |
-| **Spark** | [spark/](spark/) | Dois jobs em lote, cada um num CronJob diário com os executores em pods. `daily_predictions.py` (FR-01) volta a pontuar as consultas futuras no Supabase com o histórico, o risco do bairro e o modelo do dia. `event_metrics.py` lê os tópicos do Kafka, pontua as consultas do gerador, junta cada marcação ao seu resultado e calcula as métricas do modelo (contra o teste do treino) e o *drift* das entradas (NFR-05), em Parquet. |
+| **Spark** | [spark/](spark/) | Dois jobs em lote, cada um num CronJob diário com os executores em pods. `daily_predictions.py` (FR-01) volta a pontuar as consultas futuras no Supabase com o histórico, o risco do bairro e o modelo do dia. `event_metrics.py` lê os tópicos do Kafka, pontua as consultas do gerador, junta cada marcação ao seu resultado e calcula as métricas do modelo (contra o teste do treino) e o *drift* das entradas (FR-07), em Parquet. |
 | **Frontend** | [frontend/](frontend/) | App Streamlit: login; nova consulta (via backend, mostra logo a pontuação de risco); lista de previsões com filtros e exportação CSV; registo de presenças; auditoria (só admin). Tudo passa pelo backend, menos o login. |
 | **Testes** | [tests/](tests/) | Testes unitários e de contrato entre as partes (ver [Testes](#testes)). |
 
@@ -207,7 +207,7 @@ spark/
   jobs/daily_predictions.py  job diário (FR-01): Supabase → pontuações novas das consultas futuras → Supabase
   jobs/supabase_db.py     opções JDBC e gravação das pontuações (psycopg)
   jobs/event_metrics.py   job em lote: Kafka → previsões, métricas e drift em Parquet
-  jobs/monitoring.py      a parte sem Spark: pontuar, ROC-AUC, PSI e veredicto da NFR-05
+  jobs/monitoring.py      a parte sem Spark: pontuar, ROC-AUC, PSI e veredicto
 shared/noshow_shared/     código partilhado: features, risco do bairro, eventos do Kafka
 scripts/                  medição da latência do backend (NFR-01, 02 e 06), limpeza dos pacientes de teste e
                           comparação das features do treino com as da API (NFR-03)
@@ -241,7 +241,7 @@ docs/                     entregáveis, diagramas, medições das NFRs, melhoria
 | 9. Kubernetes | Manifestos do minikube em [infra/k8s/](infra/k8s/): backend com 2 réplicas, frontend, Ingress como única entrada, probes, limites de CPU e memória, e chaves num Secret. |
 | 10. MLflow e treino no cluster | Servidor MLflow com volume próprio (1 réplica, SQLite); o treino corre como Job, lançado à mão, e promove a versão nova a `production`; o backend carrega-a no arranque e usa o volume `models` se o MLflow falhar. |
 | 11. Eventos | Kafka com os tópicos `appointments` e `appointment-outcomes`; o backend publica cada marcação e cada presença depois de gravar; o [gerador](generator/) simula outros 7 hospitais com o dataset real. |
-| 12. Jobs Spark | Dois CronJobs diários: `spark-daily-predictions` volta a pontuar as consultas futuras (FR-01) e `spark-event-metrics` mede o modelo e o *drift* com os eventos do Kafka (NFR-05). Ver [spark/](spark/). |
+| 12. Jobs Spark | Dois CronJobs diários: `spark-daily-predictions` volta a pontuar as consultas futuras (FR-01) e `spark-event-metrics` mede o modelo e o *drift* com os eventos do Kafka (FR-07). Ver [spark/](spark/). |
 | 13. Papéis e auditoria | Só `receptionist` e `admin` marcam e registam presenças, e só `admin` vê a auditoria. Os funcionários só leem dados de pacientes pelo backend, e cada leitura e escrita deles fica no `audit_log` (FR-04). |
 | 14. Observabilidade | Uma linha de log por pedido, com `request_id` (o mesmo do `audit_log`) e latência; `/health` verifica o modelo e a BD, `/health/live` só o processo. |
 | 15. CI | Lint, testes (incluindo os do Spark, dentro da imagem), validação dos manifestos e construção das 6 imagens em cada push. |

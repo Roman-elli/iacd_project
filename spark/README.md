@@ -5,7 +5,7 @@ Dois jobs em lote (sem streaming), na mesma imagem, cada um num CronJob diário 
 | Job | Requisito | Lê | Escreve | CronJob |
 |---|---|---|---|---|
 | [jobs/daily_predictions.py](jobs/daily_predictions.py) | FR-01: atualização diária das pontuações | Supabase (JDBC) | Supabase | [2h](../infra/k8s/spark-daily-predictions.yaml) |
-| [jobs/event_metrics.py](jobs/event_metrics.py) | NFR-05 (degradação em menos de 1 semana) e FR-07 | Kafka | Parquet | [3h](../infra/k8s/spark-event-metrics.yaml) |
+| [jobs/event_metrics.py](jobs/event_metrics.py) | FR-07 | Kafka | Parquet | [3h](../infra/k8s/spark-event-metrics.yaml) |
 
 ## Pontuações diárias (FR-01)
 
@@ -44,7 +44,7 @@ kubectl create job -n no-show-predictor --from=cronjob/spark-daily-predictions s
 kubectl logs -n no-show-predictor job/spark-daily-predictions-manual -f
 ```
 
-## Métricas e drift a partir do Kafka (NFR-05)
+## Métricas e drift a partir do Kafka (FR-07)
 
 ### O que faz
 
