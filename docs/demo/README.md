@@ -10,7 +10,7 @@ marcada no passo 1: o modelo pontua-a, o Kafka recebe-a e o Spark mede o modelo 
 | 3:30 | [3. Kafka](#3-kafka-330) | FR-06 |
 | 4:30 | [4. Resiliência](#4-resiliência-430) | NFR-06 |
 | 5:30 | [5. MLflow](#5-mlflow-530) | Registo do modelo |
-| 6:30 | [6. Spark](#6-spark-630) | FR-01 (nova pontuação), FR-07, NFR-05 |
+| 6:30 | [6. Spark](#6-spark-630) | FR-01 (nova pontuação), FR-07 |
 | 7:30 | Margem | — |
 
 ## Preparação
