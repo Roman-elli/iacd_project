@@ -61,7 +61,8 @@ Os números vêm todos do workbook e do Canvas: modelo `LightGBM_20261215`, thre
 > às três da manhã.
 >
 > O treino é um Job lançado à mão. Fica fora do kustomization de propósito, para um apply não mudar o modelo em
-> produção. Treina os cinco modelos, regista-os no MLflow e dá o alias production à versão nova.
+> produção. Treina os cinco modelos, regista-os no MLflow e escolhe o melhor na validação. Esse só passa a production
+> se for melhor do que o atual nos dias de teste; se não for, fica como candidate e nada muda.
 >
 > Em cada push, o CI corre o lint, os testes, valida os manifestos e constrói as seis imagens. A Beatriz explica as
 > decisões que nos trouxeram aqui.
@@ -93,14 +94,14 @@ Os números vêm todos do workbook e do Canvas: modelo `LightGBM_20261215`, thre
 > 0,320 diz que um em cada três sinalizados falta, acima dos 25% a partir dos quais a chamada compensa; o recall de
 > 0,575 diz que apanhamos mais de metade das faltas; e o F1 resume os dois.
 >
-> Cada requisito tem um cenário na folha Validação, e o CI corre 385 testes, mais 14 do Spark dentro da imagem. O
+> Cada requisito tem um cenário na folha Validação, e o CI corre 399 testes, mais 14 do Spark dentro da imagem. O
 > Samuel fecha com o que falta.
 
 ### 6. Limitações e lições (Samuel, 45 s)
 
 > Assumimos quatro limitações. O modelo foi treinado no Brasil em 2016, e a pontuação ordena o risco mas não é uma
-> probabilidade calibrada. O retreino com os dados da base de dados ainda não existe, embora o job e o MLflow já
-> estejam prontos. O Supabase e o nó do minikube são pontos únicos de falha. E o Kafka com um broker e o MLflow em
+> probabilidade calibrada. O retreino com os dados da base de dados ainda não existe, embora o job e a promoção
+> controlada já estejam prontos. O Supabase e o nó do minikube são pontos únicos de falha. E o Kafka com um broker e o MLflow em
 > SQLite não escalam assim.
 >
 > Aprendemos a testar no cluster cedo: o MLflow só ficou sem memória quando correu no Kubernetes. A avaliar por tempo: sem
@@ -136,6 +137,11 @@ Responde quem está indicado; qualquer um completa.
 | E se o Kafka cair? | Samuel | A marcação grava na mesma: o Kafka é uma cópia dos eventos, não a fonte de verdade. O gerador espera que volte. |
 | Porque Spark em lote e não streaming? | Samuel | As pontuações e as métricas só precisam de ser diárias. Streaming era mais complexidade sem ganho. |
 | Porquê 1 broker? | Samuel | Chega para o volume. Em produção seriam 3: em KRaft, com 2, a falha de um para o cluster. |
+| Como escolhem o modelo que vai para produção? | Samuel | O treino compara os 5 na validação walk-forward e escolhe o de maior ROC-AUC. Só substitui o de produção se, nos dias de teste, o ROC-AUC subir ≥ 0,005 e o recall não cair mais de 0,05. |
+| Depois de uma promoção, a API usa logo o modelo novo? | Thales | Não: o backend carrega-o ao arrancar. Um `rollout restart` troca os 2 pods um a um, sem parar. O Spark lê o volume em cada corrida, por isso usa-o logo. |
+| O que é o PSI? | Samuel | Compara a proporção de cada categoria de uma variável entre o treino e os últimos 7 dias. Abaixo de 0,1 é estável; a partir de 0,2 é drift. |
+| O gerador mostra drift real? | Samuel | Não: reenvia o dataset do treino, por isso o PSI dele fica perto de 0. Serve para dar volume e testar o caminho Kafka → Spark → métricas. |
+| O que é o KRaft? | Thales | O Kafka guarda os próprios metadados (tópicos, partições, líderes), sem o Zookeeper. O nosso broker é também o controller. |
 | E se o MLflow estiver em baixo? | Thales | O backend desiste em ~10 s e usa o modelo do volume, que o treino escreve igual. Só não se treina. |
 | E se o Supabase falhar? | Thales | Não há marcações: é o ponto único de falha assumido (L-04). O `/health` deteta-o e o pod sai do Service. |
 | Porque não 2 réplicas do frontend? | Thales | O Streamlit guarda a sessão no pod; precisava de sticky sessions. A disponibilidade das previsões está no backend. |
@@ -147,4 +153,5 @@ Responde quem está indicado; qualquer um completa.
 
 - Cronometrar a apresentação (6 a 7 min) e a demo (até 8 min), e comentar os tempos na issue dos ensaios.
 - Correr o `scripts/demo_seed.sql` e seguir a preparação do guião da demo.
+- Confirmar que o backend usa a versão com o alias `production` (`/health`); se não, `rollout restart` ao backend.
 - Cada um explica a parte de outro, para qualquer membro conseguir responder a qualquer pergunta.
