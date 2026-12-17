@@ -8,9 +8,9 @@ para acertar o conteúdo e o tempo (cerca de 130 palavras por minuto).
 
 | Tempo | Slide | Quem |
 |---|---|---|
-| 0:00–1:00 | 1. Problema e o que o sistema faz | Beatriz |
+| 0:00–1:00 | 1. Problema e objetivo | Beatriz |
 | 1:00–2:30 | 2. Arquitetura final | Samuel |
-| 2:30–4:00 | 3. Da intermédia ao cluster | Thales |
+| 2:30–4:00 | 3. Deployment no Kubernetes | Thales |
 | 4:00–5:00 | 4. Decisões e trade-offs | Beatriz |
 | 5:00–6:15 | 5. Validação | Thales |
 | 6:15–7:00 | 6. Limitações e lições | Samuel |
@@ -21,7 +21,7 @@ Os números vêm todos do workbook e do Canvas: modelo `LightGBM_20261215`, thre
 
 ## Apresentação
 
-### 1. Problema e o que o sistema faz (Beatriz, 1 min)
+### 1. Problema e objetivo (Beatriz, 1 min)
 
 > Uma em cada cinco consultas acaba em falta: no dataset que usámos, 110 mil consultas do Brasil em 2016, a taxa é
 > de 20%. Para evitar isso, as clínicas ligam aos pacientes a confirmar, mas ligar a todos custa muito tempo.
@@ -49,10 +49,10 @@ Os números vêm todos do workbook e do Canvas: modelo `LightGBM_20261215`, thre
 > seu resultado e mede o recall, o ROC-AUC e o drift. O treino corre à parte e publica o modelo no MLflow; o backend
 > só o carrega. O Thales mostra como isto corre.
 
-### 3. Da intermédia ao cluster (Thales, 1 min 30 s)
+### 3. Deployment no Kubernetes (Thales, 1 min 30 s)
 
-> Na defesa intermédia, o Kubernetes, a auditoria, as previsões diárias e a monitorização eram planos. Hoje estão a
-> correr, no minikube, num só nó.
+> Na defesa intermédia, o Kubernetes, a auditoria, as previsões diárias e a monitorização estavam planeados. Agora
+> estão implementados, no minikube, num só nó.
 >
 > O backend tem duas réplicas, com readiness e liveness probes e limites de CPU e memória. O Ingress é a única
 > entrada de fora, e leva tudo para o frontend: o backend não tem porta exposta. O Kafka corre como StatefulSet, com
@@ -67,14 +67,15 @@ Os números vêm todos do workbook e do Canvas: modelo `LightGBM_20261215`, thre
 
 ### 4. Decisões e trade-offs (Beatriz, 1 min)
 
-> Quatro decisões, cada uma com o seu custo. O modelo: os quatro melhores ficam a menos de 0,005 de ROC-AUC uns dos
+> Cinco decisões, cada uma com o seu custo. O modelo: os quatro melhores ficam a menos de 0,005 de ROC-AUC uns dos
 > outros. Escolhemos o LightGBM pela precisão, 0,320, porque uma chamada só compensa se pelo menos 25% dos
 > sinalizados faltarem. O custo é o recall: 0,575, contra 0,678 do XGBoost. O threshold, 0,58, vem do custo de cada
 > chamada e de cada falta.
 >
 > O MLflow deixa trocar de versão mudando só o alias; se falhar, o backend usa a cópia do volume. O Kafka permite
-> vários produtores e reler o histórico, mas é mais um serviço, aqui sem replicação. E o Spark corre em lote: uma vez
-> por dia chega, com até um dia de atraso nos resultados. O Thales mostra como validámos.
+> vários produtores e reler o histórico, mas é mais um serviço, aqui sem replicação. O Spark corre em lote: uma vez
+> por dia chega, com até um dia de atraso nos resultados. E as leituras só pelo backend, que o Samuel já explicou,
+> custam mais latência e mais código. O Thales mostra como validámos.
 
 ### 5. Validação (Thales, 1 min 15 s)
 
