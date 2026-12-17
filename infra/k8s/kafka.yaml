@@ -66,7 +66,7 @@ spec:
         accessModes: ["ReadWriteOnce"]
         resources:
           requests:
-            storage: 4Gi   # o gerador sempre ligado produz ~100 MB por dia, antes de comprimir
+            storage: 6Gi   # 30 dias do gerador sempre ligado: ~3,6 GB (contas em spark/README.md)
 ---
 # Endereço estável do pod (exigido pelo StatefulSet)
 apiVersion: v1
