@@ -5,7 +5,7 @@ from supabase import AuthApiError
 
 from core.observability import log_fields
 
-# Quem marca consultas e regista presenças. O doctor só lê (pelo frontend, com o RLS de database/schema.sql).
+# Quem marca consultas, verifica pacientes e regista presenças. O doctor só lê as previsões, pelo backend.
 FRONT_DESK = ("receptionist", "admin")
 
 
@@ -13,7 +13,7 @@ def require_auth(view):
     """
     Exige o cabeçalho 'Authorization: Bearer <access_token>' de uma sessão Supabase válida e uma linha em profiles.
     O backend escreve com a SECRET KEY (ignora o RLS), por isso nenhuma rota de escrita pode ficar aberta e
-    é aqui que se exige ser funcionário, como o RLS faz nas leituras.
+    é aqui que se exige ser funcionário: o frontend só lê o próprio perfil diretamente no Supabase.
     O id do utilizador fica em g.user_id (é o created_by das consultas) e o papel em g.user_role.
     """
 

@@ -541,6 +541,7 @@ em `SELECT`. O backend usa a secret key, que ignora o RLS, e por isso exige semp
 |---|---|---|---|---|
 | Ver previsões | sim | sim | sim | Backend: `@require_auth` (conta com perfil) |
 | Marcar consulta | sim | não | sim | Backend: `@require_role(*FRONT_DESK)` |
+| Verificar paciente | sim | não | sim | Backend: `@require_role(*FRONT_DESK)` |
 | Ver consultas por registar e registar presenças | sim | não | sim | Backend: `@require_role(*FRONT_DESK)` |
 | Ver a auditoria | sim | não | não | Backend: `@require_role("admin")` |
 
