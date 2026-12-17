@@ -1,5 +1,5 @@
 """Partes do job de métricas que não precisam do Spark: carregar o modelo, pontuar um lote, ROC-AUC, PSI e
-o veredicto da NFR-05. Ficam aqui para se poderem testar sem Java.
+o veredicto (ok ou degradado). Ficam aqui para se poderem testar sem Java.
 """
 
 import json
@@ -107,7 +107,7 @@ def degradation_status(
     min_labeled: int,
     tolerance: float,
 ) -> str:
-    """NFR-05: o modelo está degradado se o recall ou o ROC-AUC caírem mais do que `tolerance` face ao teste."""
+    """O modelo está degradado se o recall ou o ROC-AUC caírem mais do que `tolerance` face ao teste."""
     if not reference or reference.get("recall") is None:
         return "sem referência"  # previsões de um modelo que já não é o atual
     if n < min_labeled:

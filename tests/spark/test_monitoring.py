@@ -50,7 +50,7 @@ def test_estado_do_drift(value, status):
     assert mon.drift_status(value) == status
 
 
-# --- NFR-05 ---
+# --- Veredicto (ok ou degradado) ---
 
 
 @pytest.mark.parametrize(
