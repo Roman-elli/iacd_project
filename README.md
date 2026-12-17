@@ -134,6 +134,22 @@ mostra o valor como "pontuação de risco" e não como percentagem.
 **Modelo final.** O escolhido (LightGBM) é treinado de novo com todos os dados e exportado. O SHAP e a simulação de
 impacto usam a versão treinada só no treino, avaliada nos dias de teste.
 
+### Promoção controlada
+
+Com `--promote-if-better` (o que o Job do cluster usa), o modelo novo só substitui o que está em `production` se for
+melhor ([promotion.py](mlops/src/promotion.py)):
+
+1. O candidato é escolhido pela validação walk-forward, nunca pelo teste.
+2. O modelo em produção foi treinado com todos os dados, incluindo os dias de teste. Para a comparação ser justa, é
+   treinado outra vez, com o mesmo algoritmo e hiperparâmetros, só com os dias de treino.
+3. Os dois são avaliados nos mesmos dias de teste. O novo é promovido se o ROC-AUC subir pelo menos 0,005
+   (`--min-gain`) e o recall não cair mais de 0,05.
+4. Se for rejeitado, fica no MLflow como `candidate` e os artefactos que a API e o Spark usam não mudam.
+
+A decisão, o motivo e as métricas dos dois ficam no run do MLflow (`promotion`, `promotion_reason`, `production_*`).
+Se o MLflow não responder, o treino falha em vez de promover sem comparar. Com os mesmos dados e a mesma seed, repetir o
+treino dá "não promovido".
+
 ### Resultados
 
 Execução completa do treino (5 modelos × 30 trials). Precisão, recall e F1 no threshold escolhido de cada modelo.
@@ -200,7 +216,7 @@ mlops/
   data/                   dataset processado
   notebooks/note.ipynb    dados → features → treino e exportação (run_experiment) → SHAP → impacto
   src/                    config, pipeline (limpeza), train (features, avaliação temporal, exportação), analyze,
-                          run_training (script e run_experiment), tracking (MLflow)
+                          run_training (script e run_experiment), tracking (MLflow), promotion (só se for melhor)
   results/                modelos, gráficos e base do MLflow gerados (não vão para o git)
 spark/
   Dockerfile              imagem dos jobs Spark (Python 3.12 + Spark 4.3 + conector Kafka + JDBC do Postgres)
@@ -251,7 +267,7 @@ docs/                     entregáveis, diagramas, medições das NFRs, melhoria
 
 | Fase | Resumo |
 |---|---|
-| Retreino periódico (R-09) | Treinar com os dados da BD, avaliar no mês mais recente e só promover se for melhor. |
+| Retreino periódico (R-09) | Treinar com os dados da BD e avaliar no mês mais recente. A promoção só se for melhor já está feita ([Promoção controlada](#promoção-controlada)). |
 
 As melhorias conhecidas e as limitações estão em [docs/melhorias_backend_bd.md](docs/melhorias_backend_bd.md).
 
@@ -312,6 +328,7 @@ cd mlops
 uv run python -m src.run_training                                     # 5 modelos × 30 trials
 uv run python -m src.run_training --models LogisticRegression --n-trials 5   # teste rápido
 uv run python -m src.run_training --export-model auto --promote       # exporta o de maior ROC-AUC walk-forward
+uv run python -m src.run_training --export-model auto --promote-if-better    # só se for melhor do que o atual
 ```
 
 Ou abrir [mlops/notebooks/note.ipynb](mlops/notebooks/note.ipynb) com o kernel do `.venv` e fazer **Restart & Run All**
@@ -365,8 +382,9 @@ docker compose -f infra/docker-compose.yml --profile train down                 
   ficam também em `mlops/results/models/`, a pasta que o backend monta, por isso `restart backend` continua a bastar.
 - Cada treino cria no MLflow um run `training` com os parâmetros, o `n_rows`, os dias de treino e de teste e o commit do
   git, e um run filho por modelo (hiperparâmetros, ROC-AUC walk-forward, métricas de teste, threshold e matriz de confusão).
-- A nova versão do modelo `no-show-predictor` fica com o alias `candidate`. Só passa a `production` com `--promote`
-  (ou se ainda não existir nenhuma versão em produção).
+- A nova versão do modelo `no-show-predictor` fica com o alias `candidate`. Só passa a `production` com `--promote`,
+  com `--promote-if-better` se for melhor (ver [Promoção controlada](#promoção-controlada)), ou se ainda não existir
+  nenhuma versão em produção.
 - **Backend a ler do registry (opcional):** definir `BACKEND_MLFLOW_URI=http://mlflow:5000` no `.env` e arrancar com
   `--profile train` (para o `mlflow` estar de pé). O backend descarrega a versão com o alias `production` no arranque
   (`MLFLOW_MODEL_NAME` e `MLFLOW_MODEL_ALIAS` mudam o nome e o alias); depois de promover outra versão, `restart backend`.

@@ -2,9 +2,10 @@
 #   kubectl apply -f infra/k8s/training-job.yaml
 #   kubectl logs -n no-show-predictor job/training -f
 #   kubectl delete -f infra/k8s/training-job.yaml     (antes de voltar a correr)
-# Regista os runs no MLflow e, com --promote, dá o alias production à versão nova e escreve o modelo exportado
-# (EXPORT_MODEL em mlops/src/config.py) no volume models, que o backend e os jobs Spark leem.
-# Sem --promote, o volume ficava com um modelo que não é o production (o que o backend carrega do registry).
+# Regista os runs no MLflow. Dos 5 modelos, escolhe o melhor na validação (--export-model auto) e só lhe dá o alias
+# production, e só o escreve no volume models (que os jobs Spark leem), se for melhor no teste do que o modelo em
+# production (--promote-if-better). Se não for, fica como candidate e o volume não muda.
+# Sem nenhum modelo em production, o primeiro é sempre promovido.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -20,9 +21,9 @@ spec:
       restartPolicy: Never
       containers:
         - name: training
-          image: noshow-mlops:0.1       # construída localmente (mlops/Dockerfile) e carregada com "minikube image load"
+          image: noshow-mlops:0.2       # construída localmente (mlops/Dockerfile) e carregada com "minikube image load"
           imagePullPolicy: IfNotPresent
-          args: ["--promote"]
+          args: ["--export-model", "auto", "--promote-if-better"]
           env:
             - name: MLFLOW_TRACKING_URI
               value: http://mlflow:5000

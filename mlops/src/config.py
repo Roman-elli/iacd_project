@@ -48,6 +48,11 @@ OPTUNA_TRAIN_STEPS = 30
 # maior ROC-AUC médio na validação walk-forward (nunca o do teste). Também aceita o nome de um dos 'modelos'
 EXPORT_MODEL = "LightGBM"
 
+# Promoção controlada (--promote-if-better): o modelo novo só passa a production se, no teste, o ROC-AUC subir pelo
+# menos PROMOTION_MIN_GAIN (menos do que isso pode ser ruído) e o recall não cair mais de PROMOTION_MAX_RECALL_DROP
+PROMOTION_MIN_GAIN = 0.005
+PROMOTION_MAX_RECALL_DROP = 0.05
+
 # MLflow: nome da experiência e do modelo no registry (o servidor vem de MLFLOW_TRACKING_URI)
 MLFLOW_EXPERIMENT = "no-show-prediction"
 MLFLOW_MODEL_NAME = "no-show-predictor"

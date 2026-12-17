@@ -5,8 +5,11 @@ O treino só depende de NullTracker / MlflowTracker, por isso corre igual com ou
 
 import os
 import subprocess
+import tempfile
 from contextlib import contextmanager
 from pathlib import Path
+
+import joblib
 
 import src.config as cfg
 
@@ -23,6 +26,12 @@ class NullTracker:
         yield
 
     def log_candidate(self, model_name, params, metrics, files=()):
+        pass
+
+    def load_production(self):
+        return None
+
+    def log_decision(self, decision, production=None):
         pass
 
     def log_export(self, meta, models_dir, promote):
@@ -83,6 +92,42 @@ class MlflowTracker:
             for path in files:
                 self.mlflow.log_artifact(str(path), artifact_path="confusion_matrix")
 
+    def _production_version(self):
+        """
+        Número da versão em produção, ou None se ainda não houver. Qualquer outro erro (servidor em baixo, por
+        exemplo) é lançado: tratá-lo como "não há modelo" promovia o novo sem comparação.
+        """
+        try:
+            registered = self.mlflow.MlflowClient().get_registered_model(self.registered_model)
+        except self.mlflow.exceptions.MlflowException as e:
+            if e.error_code == "RESOURCE_DOES_NOT_EXIST":
+                return None
+            raise
+        version = registered.aliases.get("production")
+        return None if version is None else str(version)
+
+    def load_production(self):
+        """(versão, modelo) em produção, ou None. O modelo é só o classificador, sem o pré-processador."""
+        version = self._production_version()
+        if version is None:
+            return None
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.mlflow.artifacts.download_artifacts(
+                artifact_uri=f"models:/{self.registered_model}/{version}", dst_path=tmp
+            )
+            pipeline = joblib.load(Path(path) / "model.pkl")
+        return version, pipeline.named_steps["model"]
+
+    def log_decision(self, decision, production=None):
+        """No run do treino: a decisão, o motivo e as métricas do modelo em produção (versão, métricas)."""
+        self.mlflow.set_tags(
+            {"promotion": "promovido" if decision.promoted else "rejeitado", "promotion_reason": decision.reason}
+        )
+        if production is not None:
+            version, metrics = production
+            self.mlflow.set_tag("compared_with_version", version)
+            self.mlflow.log_metrics({f"production_{k}": float(v) for k, v in metrics.items()})
+
     def log_export(self, meta, models_dir, promote):
         """
         Guarda os artefactos da API no run e regista uma nova versão no registry.
@@ -106,12 +151,7 @@ class MlflowTracker:
         )
         client.set_registered_model_alias(self.registered_model, "candidate", version.version)
 
-        has_production = True
-        try:
-            client.get_model_version_by_alias(self.registered_model, "production")
-        except mlflow.exceptions.MlflowException:
-            has_production = False
-        if promote or not has_production:
+        if promote or self._production_version() is None:
             client.set_registered_model_alias(self.registered_model, "production", version.version)
             return {"version": str(version.version), "alias": "production"}
         return {"version": str(version.version), "alias": "candidate"}
