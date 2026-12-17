@@ -8,6 +8,7 @@ para acertar o conteúdo e o tempo (cerca de 130 palavras por minuto).
 
 | Tempo | Slide | Quem |
 |---|---|---|
+| 0:00 | Capa | Beatriz (apresenta o grupo) |
 | 0:00–1:00 | 1. Problema e objetivo | Beatriz |
 | 1:00–2:30 | 2. Arquitetura final | Samuel |
 | 2:30–4:00 | 3. Deployment no Kubernetes | Thales |
@@ -88,6 +89,10 @@ Os números vêm todos do workbook e do Canvas: modelo `LightGBM_20261215`, thre
 >
 > Em 1000 consultas reais, o treino e a API calculam exatamente as mesmas features. E com 30 minutos de eventos do
 > gerador, o drift das 7 variáveis ficou abaixo de 0,007 de PSI.
+>
+> Em baixo, o modelo final: o ROC-AUC de 0,733 diz quão bem ordena as faltas acima das presenças; a precisão de
+> 0,320 diz que um em cada três sinalizados falta, acima dos 25% a partir dos quais a chamada compensa; o recall de
+> 0,575 diz que apanhamos mais de metade das faltas; e o F1 resume os dois.
 >
 > Cada requisito tem um cenário na folha Validação, e o CI corre 385 testes, mais 14 do Spark dentro da imagem. O
 > Samuel fecha com o que falta.
