@@ -81,6 +81,16 @@ kubectl exec -it -n no-show-predictor kafka-0 -- /opt/kafka/bin/kafka-console-co
 
 - Mostrar o evento da consulta do passo 2 (`source` = app) no meio dos do gerador (`source` = generator).
 
+Se os eventos do gerador passarem depressa demais para encontrar o da app, parar o gerador em T3 e voltar a ligá-lo
+logo a seguir:
+
+```powershell
+kubectl scale deploy/generator -n no-show-predictor --replicas=0        # parar
+kubectl scale deploy/generator -n no-show-predictor --replicas=1        # voltar a ligar
+```
+
+- Ao parar, envia o que tem na fila e termina; ao voltar, retoma em poucos segundos.
+
 Em T3, se houver tempo:
 
 ```powershell
